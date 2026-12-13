@@ -69,7 +69,7 @@
 | NFR-030 | Stored credentials, authentication secrets and other recoverable sensitive secrets shall be encrypted at rest, excluding passwords which shall be hashed. |
 | NFR-031 | Application logs shall not contain passwords, authentication tokens or unencrypted credentials. | 
 | NFR-032 | Personal information shall only be accessible to users with the appropriate permissions. |
-| NFR-033 | The system shall support configurable retention periods for stored IP addresses and application logs. Allow a documented manual retention procedure. |
+| NFR-033 | The system shall allow a documented manual retention procedure and optionally support configurable retention periods for IP addresses and application logs. |
 
 ## 9. Recoverability 
 
@@ -77,5 +77,5 @@
 |---|---|
 | NFR-034 | The system shall support a Recovery Point Objective (RPO) of 24 hours when scheduled backups are correctly configured. |
 | NFR-035 | The system shall support a Recovery Time Objective (RTO) of 2 hours within a defined reference deployment environment. |
-| NFR-036 | Database backups shall be restorable without compromising data integrity. |
+| NFR-036 | Database backups shall be restorable without compromising data integrity with a restoration test before release. |
 | NFR-037 | The project shall provide documented procedures for performing backups and recovering from data loss. |
