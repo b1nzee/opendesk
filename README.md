@@ -98,3 +98,8 @@ All contributions must comply with the project's AGPL-3.0-or-later license.
 OpenDesk is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later).
 
 See the [LICENSE](LICENSE), [COPYRIGHT](COPYRIGHT) and [licensing documentation](docs/licensing.md) for more information.
+
+## AI Usage
+OpenDesk uses AI-assisted planning, documentation, technical research and development guidance.
+
+For further information, see our [AI Usage Disclosure](AI-DISCLOSURE.md).
