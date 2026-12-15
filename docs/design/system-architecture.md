@@ -1,0 +1,228 @@
+# OpenDesk — System Architecture
+
+**Issue:** #13  
+**Status:** Accepted  
+**Date:** 2026-12-15
+
+## 1. Scope and baseline
+
+This design describes the MVP modular monolith, its boundaries and operational behaviour. It builds on [technology selection](technology-stack.md), [user journeys](user-journeys.md), [functional requirements](../functional-requirements.md), [non-functional requirements](../non-functional-requirements.md), [permissions](../roles-and-permissions.md) and [MVP scope](../mvp-scope.md). Optional features are extension points, not release commitments. Requirement clarifications below require owner approval and corresponding baseline amendments before implementation.
+
+## 2. Deployment and trust boundaries
+
+```mermaid
+flowchart LR
+ B[Untrusted browser] -->|HTTPS| C[Caddy]
+ subgraph Host[Linux host - Docker Compose]
+ C -->|Static files| F[React build]
+ C -->|API over verified TLS| A[Go modular monolith]
+ A -->|Verified TLS| D[(PostgreSQL)]
+ A --- W[In-process email worker]
+ O[Authorised operator CLI] -->|Verified TLS| D
+ end
+ W -->|Verified TLS SMTP| M[External mail relay]
+ O --> K[Protected backup storage]
+```
+
+Only Caddy publishes public ports 80/443; redirect HTTP to HTTPS. Backend and database use private networks, authenticated TLS for sensitive traffic, and no public ports. The frontend is built in CI and served by Caddy, not a production Node server. Configure trusted proxy addresses explicitly; discard untrusted forwarded headers. Restrict database access to backend and authorised maintenance tooling. Use separate migration and runtime database credentials, least privilege, non-root containers where supported, pinned supported image versions, persistent database volumes and restricted secret mounts. TLS certificate provisioning for internal services must be documented and tested; do not disable certificate verification. Host administrator access is a privileged trust boundary, not an application role.
+
+Reference environment: 2 vCPU, 4 GB RAM, SSD Linux host; provisional sizing, not a measured minimum. Single-host deployment has no high availability guarantee.
+
+## 3. Application structure
+
+| Module | Responsibility |
+|---|---|
+| Setup | One-time initialisation and owner creation |
+| Authentication | Registration, credentials, TOTP, sessions, password recovery |
+| Authorisation | Central action, hierarchy and resource-scope policies |
+| Users | User lifecycle, role assignment, suspension |
+| Departments | Department membership and lifecycle |
+| Tickets | Creation, messages, assignment, open/closed transitions |
+| Privacy | Export, deletion requests, policy publication |
+| Configuration | SMTP, spam controls, instance settings |
+| Audit | Append-only administrative events |
+| Mail | Durable outbox, retries, SMTP delivery |
+| Operations | Health checks, migrations, recovery CLI, backup procedures |
+
+Proposed Go layout:
+
+```text
+backend/
+  cmd/opendesk/         # server entry point
+  cmd/opendesk-admin/   # local maintenance commands
+  internal/
+    auth/ authz/ users/ departments/ tickets/
+    privacy/ settings/ audit/ mail/ setup/
+    platform/          # DB, HTTP, crypto, logging infrastructure
+  db/migrations/
+  db/queries/
+frontend/src/
+  app/ features/ components/ lib/
+api/openapi.yaml
+ deploy/               # Compose and Caddy configuration
+```
+
+Each module separates HTTP transport, business service and persistence. Handlers parse requests and call services; services enforce business invariants and authorisation; repositories use sqlc/pgx parameterised queries. Services own transaction boundaries. Cross-module calls use explicit interfaces; avoid circular dependencies and direct cross-module table writes. Shared infrastructure must not become a miscellaneous business-logic module. React feature folders own routes, API hooks and feature components; shared UI follows the accepted design system. TanStack Query manages server state; clear cached private data on logout or identity change.
+
+## 4. API contract
+
+Same-origin JSON REST under `/api/v1`; OpenAPI is the contract. Illustrative routes, not a frozen endpoint inventory:
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | /setup | Initialise once with setup secret |
+| POST | /auth/register | Register customer |
+| POST | /auth/login | Authenticate or issue limited TOTP challenge |
+| POST | /auth/totp/verify | Complete challenge |
+| POST | /auth/logout | Revoke session |
+| POST | /auth/password/reset-request | Request recovery |
+| POST | /auth/password/reset | Consume reset token |
+| GET | /me | Current identity and capabilities |
+| GET, POST | /tickets | Scoped listing and creation |
+| GET | /tickets/{id} | Scoped conversation |
+| POST | /tickets/{id}/messages | Reply |
+| POST | /tickets/{id}/close or /reopen | Explicit lifecycle action |
+| GET, POST | /admin/users | Authorised user management |
+| PATCH | /admin/users/{id} | Permitted changes |
+| GET, POST | /admin/departments | Department management |
+| PATCH, DELETE | /admin/departments/{id} | Edit or safely delete |
+| POST | /privacy/deletion-requests | Request deletion |
+| POST | /admin/users/{id}/exports | Authorised export |
+| GET, PATCH | /admin/settings/smtp | Owner-only settings |
+
+All paths above are relative to `/api/v1`. Validate JSON types, lengths and allowed fields; reject mass assignment. Use bounded pagination and stable ordering. Return 400 malformed input, 401 unauthenticated, 403 forbidden action, 404 inaccessible or missing ticket without revealing existence, 409 conflict, 422 semantic validation, 429 throttling and generic 500/503 errors. Error body includes stable code, safe message, optional field errors and request ID. Never return SQL, stack traces or secrets. GET must not mutate state. Set private responses `Cache-Control: no-store`. Use request deadlines and bounded body sizes. No permissive CORS; same-origin deployment. OpenAPI details and endpoint tests are later deliverables.
+
+## 5. Authentication and recovery
+
+```mermaid
+sequenceDiagram
+ participant B as Browser
+ participant A as Auth service
+ participant D as PostgreSQL
+ B->>A: Credentials over HTTPS
+ A->>D: Lookup identity and account state
+ A->>A: Verify Argon2id password and rate limits
+ alt TOTP enabled
+ A-->>B: Short-lived restricted challenge
+ B->>A: Challenge and TOTP code
+ A->>D: Atomically consume challenge and accepted time step
+ end
+ A->>D: Create session with hashed random token
+ A-->>B: Secure HttpOnly SameSite cookie
+ B->>A: Protected request with cookie
+ A->>D: Validate session and current account state
+```
+
+Use cryptographically random opaque session tokens (at least 256 bits), store only hashes, rotate on authentication and revoke on logout, suspension, password reset and privilege changes. Proposed idle expiry 30 minutes, absolute expiry 24 hours; configurable later subject to review. Cookie `__Host-opendesk_session`, Secure, HttpOnly, Path=/, SameSite=Lax, no Domain. Enforce CSRF token and trusted Origin checks on unsafe browser requests, including login/setup; SameSite alone is insufficient. No session secrets in localStorage. Recheck permissions and suspension for every protected operation; sensitive mutations recheck within their transaction.
+
+Argon2id with per-password random salt and encoded parameters; provisional starting parameters 64 MiB, 3 iterations, parallelism 1, benchmark and bound concurrent hashing before release. Retain FR-002 until amended; recommend minimum 15 characters for password-only accounts, allow at least 64 characters, reject known compromised/common passwords, remove mandatory composition rules, allow paste/password managers, no arbitrary periodic rotation. This is a proposed requirement change, not adopted automatically.
+
+TOTP secrets encrypted at rest, enrolment requires password reauthentication and successful code confirmation. Short-lived single-use pre-auth challenges, rate-limited attempts and replay prevention. Proposed ordinary-user recovery via single-use hashed recovery codes generated at enrolment; regenerate only after reauthentication and TOTP, invalidate old codes. Password reset does not bypass TOTP. Owner recovery exclusively via authorised local CLI; no public owner reset bypass. CLI prompts for secrets without echo or shell arguments, revokes sessions, audits recovery and requires TOTP re-enrolment after reset. Proposed owner TOTP mandatory before normal administrative access; setup/recovery sessions restricted until enrolled.
+
+Registration assigns Customer only; proposed email verification before normal access, using single-use expiring hashed tokens. Define canonical case-insensitive username/email uniqueness and prevent cross-identifier ambiguity (e.g. disallow @ in usernames). Reset requests use generic responses regardless of account existence; reset tokens random, hashed, single-use, proposed 30-minute expiry. Rate limit by account and trusted client IP; persist security-sensitive counters across restarts. Never disclose whether a protected owner account exists through recovery responses.
+
+## 6. Authorisation
+
+```mermaid
+flowchart TD
+ R[Protected request] --> S{Valid active session?}
+ S -- No --> U[401]
+ S -- Yes --> P{Action permitted?}
+ P -- No --> F[403]
+ P -- Yes --> Q{Resource in permitted scope?}
+ Q -- No --> N[404 or safe denial]
+ Q -- Yes --> H{Hierarchy and state valid?}
+ H -- No --> X[403 or 409]
+ H -- Yes --> E[Execute authorised operation]
+```
+
+Deny by default. Own tickets are accessible to their creator regardless of department; department scope requires current membership; all-ticket scope requires explicit permission. Apply scope in SQL listing and detail queries, not merely filtering frontend results. Agent replies require reply permission and ticket scope; support closure/reopening requires assignment to self unless explicit broader authority. Proposed default administrators with all-ticket scope and close/reopen permission have broader authority. Clarify FR-028 to explicitly allow authorised agent replies. Owner-only SMTP follows the approved matrix; clarify FR-040 wording. Sensitive user management (email, password, suspension, role, department membership) cannot target equal/higher roles or owner; self-service changes require appropriate reauthentication and verification. No self-role changes. Role assignment requires permission, lower hierarchy and subset of actor permissions. Exactly one owner after setup; ownership transfer optional and not implemented until eligibility and previous-owner role are approved. Never trust client-supplied role or user ID as actor identity.
+
+## 7. Transactional workflows
+
+### Ticket creation and first reply
+
+```mermaid
+sequenceDiagram
+ participant C as Client
+ participant A as Ticket service
+ participant D as PostgreSQL
+ C->>A: Submit ticket or reply
+ A->>D: Begin transaction and check current scope
+ A->>D: Lock existing ticket for reply
+ A->>D: Validate open state and insert message
+ A->>D: Assign first eligible agent if unassigned
+ A->>D: Commit ticket/message and applicable outbox event
+ A-->>C: Committed result
+```
+
+Creation inserts ticket and initial message atomically. For replies, lock ticket row, recheck scope/state and assign only if unassigned and actor is an eligible support agent replying in support capacity. A customer replying to their own ticket does not trigger assignment. Concurrent replies cannot overwrite first assignment. Close/reopen and reply operations serialise on the ticket row. Proposed closed tickets must reopen before replying. Use client submission identifiers for safe retries of ticket/message creation, scoped to actor and operation; reject conflicting reuse. Return success only after commit. Optional ticket notification delivery never blocks commit.
+
+Department deletion is restricted while tickets reference it; no cascading ticket deletion. Optional department transfer clears assignment if assignee is not eligible in destination, atomically with department change. Membership removal clears affected assignments or blocks change until reassignment; proposed clear-and-audit policy. Define lock ordering and bounded retries for transient deadlocks. Database constraints backstop service invariants; ERD will specify exact keys and indexes.
+
+## 8. SMTP and asynchronous work
+
+Use a PostgreSQL transactional outbox, no Redis or external broker. Required email verification/recovery messages are queued durably with their associated token records; optional ticket emails only if selected. Encrypt sensitive queued payloads (including reset links), minimise retention and purge after delivery or expiry. Worker runs in backend process with bounded concurrency, leases jobs using row locking, retries transient failures with capped exponential backoff and jitter, records terminal failure without message bodies or credentials. Recover expired leases after restart. SMTP delivery is at-least-once; duplicates are possible after ambiguous delivery, so tokens remain single-use. Never send expired recovery links. Provide owner-visible safe delivery diagnostics and test-email action with rate limiting. Require verified SMTP TLS (implicit TLS or mandatory STARTTLS), no plaintext fallback. Restrict outbound network access and document owner-configured private relay exceptions; avoid arbitrary URL fetching. SMTP outage must not lose committed tickets (NFR-014).
+
+## 9. Data, privacy and cryptography
+
+PostgreSQL is authoritative for users, roles, permissions, department memberships, tickets/messages, sessions, recovery tokens, TOTP, settings, audit events, privacy requests and outbox. No attachments or profile uploads required in MVP. Use UTC timestamps and database constraints; migrations versioned with Goose, applied explicitly before serving traffic. Encrypt recoverable secrets using authenticated encryption (proposed AES-256-GCM with unique random nonces and key identifiers). Store master key outside database in restricted secret mount; support documented rotation and backup of key material separately. Passwords and opaque tokens hashed, not encrypted. Avoid logging personal ticket content or secrets. Encrypt backup files and protect exports; TLS in transit. 
+
+Proposed privacy lifecycle: pending, in review, completed or rejected with reason; request does not automatically delete account. Authorised administrator verifies identity and scope, exports structured JSON of personal data with third-party information redacted, and records outcome. Prefer streamed download with no persistent public URL. Deletion removes credentials, sessions and unnecessary profile data; retained ticket/audit records require documented lawful retention justification and pseudonymisation where appropriate. Do not claim anonymisation if reidentification remains possible. Define retention policy with operator before release, including backups, logs and restored deleted accounts. Exact deletion rules and export schema are ERD/privacy-design decisions; legal compliance not established by architecture alone. Privacy policy supports validated external HTTPS URL or safe plain text; proposed URL-only MVP subject to approval.
+
+## 10. Setup, operations and reliability
+
+One-time high-entropy setup secret generated by local CLI, stored hashed, expires and is consumed atomically with owner creation. Lock singleton setup state in transaction; concurrent setup cannot create two owners. Disable setup route after completion. Require HTTPS and restricted setup access; never log secret. Owner configures SMTP, spam limits and privacy policy before enabling public registration. No default credentials.
+
+Structured logs with request ID, event type, safe error category and timestamp; redact secrets and personal content. Administrative audit records actor, action, target reference, outcome and time, with successful mutation audit written in same transaction. Audit append-only to application runtime; database operator remains trusted. Record denied sensitive actions separately with bounded logging. Health endpoints expose minimal liveness/readiness information, no secrets; readiness checks database and migration compatibility, not SMTP. Graceful shutdown stops accepting requests, drains bounded in-flight work, stops worker and closes pool. PostgreSQL durable commits and persistent volumes protect committed data; never disable durability for speed.
+
+Manual backup: use supported PostgreSQL logical backup tooling, encrypt output, include configuration and separate key recovery material, document versions and secure storage. Restore into isolated database, validate schema, counts, constraints, owner invariant and ability to decrypt required secrets; test sign-in and ticket access before production recovery. During production restore stop writes, preserve current backup, restore and verify, revoke restored sessions/reset tokens and reconcile privacy deletions before reopening. RPO/RTO targets and scheduled UI backups are deferred. Document upgrade, rollback (including restore for irreversible migrations), and recovery runbooks.
+
+## 11. Quality and verification
+
+| Requirement area | Verification plan |
+|---|---|
+| NFR-001–007, 009, 030–032 | Auth/RBAC integration tests, secret redaction, TLS configuration tests, dependency scanning, manual security review |
+| NFR-010–013 | Optional performance targets: k6 workload with 100 active users and 100k tickets; record p95 API latency, page load, CPU/RAM, error rate and workload mix |
+| NFR-014–017 | SMTP outage, concurrent reply, rollback, restart and error sanitisation tests |
+| NFR-018–021, 026–027 | Playwright, axe-core, manual keyboard/screen reader, 200% zoom, 320px viewport and supported browser checks |
+| NFR-022–025 | GitHub Actions lint, typecheck, unit/integration/E2E tests; optional 80% core unit line coverage target; documentation review |
+| NFR-028, 033, 036–037 | Clean Linux deployment, retention procedure, isolated backup restoration exercise |
+
+Go testing/httptest for services and handlers, real PostgreSQL integration tests for constraints and concurrency, Vitest/Testing Library for React, Playwright for cross-role journeys. CI blocks merge on mandatory checks. No known exploitable high/critical vulnerabilities at release. Define workload, hardware, dataset and measurement methodology before claiming performance. No benchmarks or tests have been run by this document.
+
+## 12. Architecture decisions and alternatives
+
+| ADR | Decision | Alternatives and trade-offs |
+|---|---|---|
+| ADR-005 | Modular monolith | Microservices add network failures, distributed consistency and deployment cost; monolith requires disciplined module boundaries and scales as a unit. |
+| ADR-006 | Opaque server-side sessions | Stateless JWT simplifies some distributed deployments but immediate revocation requires state; database sessions add lookup cost but simplify revocation. |
+| ADR-007 | PostgreSQL outbox | Synchronous SMTP couples ticket availability to relay; external broker adds operations; outbox adds polling and duplicate-delivery handling. |
+| ADR-008 | Central action and resource policies | UI-only or scattered handler checks are unsafe; central policy reduces drift but requires consistent service and SQL integration. |
+
+ADR-005–008 accepted by the project owner on 2026-12-15. Requirement amendments and implementation validation remain outstanding. Existing ADR-001–004 remain the technology baseline. No Kubernetes, Redis, mandatory cloud, WebSockets or separate analytics service for MVP. Revisit only with measured need.
+
+## 13. User journey decision register
+
+| ID | Proposed resolution / outstanding work |
+|---|---|
+| JD-01 | Explicit authorised agent replies; broader administrator close/reopen scope as described; amend FR-028 and permission rules. |
+| JD-02 | Owner-only SMTP and CLI owner recovery; reconcile FR-005/040 wording. |
+| JD-03 | One-time setup secret, verified registration, TOTP recovery codes and mandatory owner TOTP proposed; amend requirements as needed. |
+| JD-04 | Hierarchy restrictions for sensitive user changes; revoke sessions on privilege changes; approve policy. |
+| JD-05 | Reopen before reply; restrict department deletion; clear ineligible assignment; confirm in ERD. |
+| JD-06 | Privacy request lifecycle and JSON export proposed; exact retention/deletion rules remain open for ERD and privacy review. |
+| JD-07 | Ownership transfer eligibility and former-owner role deferred; optional feature blocked until resolved. |
+| JD-08 | Modern password policy proposed; FR-002 remains binding until explicitly amended. |
+
+## 14. Review and handoff
+
+- [x] Components, responsibilities, communication and trust boundaries documented.
+- [x] Authentication, sessions, authorisation and transactional flows specified.
+- [x] SMTP failure handling, logging, backups and deployment documented.
+- [x] NFR verification plan and architectural alternatives recorded.
+- [x] Owner approval of architecture.
+- [ ] Explicit approval and incorporation of requirement amendments.
+- [ ] Mermaid rendering, threat model, dependency/licence checks, TLS setup and implementation verification.
+
+Next: issue #14 database ERD, including singleton ownership, role hierarchy, ticket assignment consistency, session/token storage, audit/outbox and privacy retention constraints. This is a design baseline, not a security audit or proof of compliance.
