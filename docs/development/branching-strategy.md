@@ -1,6 +1,6 @@
 # OpenDesk — Branching Strategy
 
-**Status:** Proposed  
+**Status:** Accepted  
 **Related issue:** #15
 
 ## 1. Purpose
