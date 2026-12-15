@@ -40,7 +40,7 @@
 |---|---|
 | FR-021 | The system shall support ticket escalation to specific support users. |
 | FR-022 | The system shall allow ratings to be selected by a customer user when a ticket is closed between 1 and 5 stars. |
-| FR-023 | The system shall allow support users to change the status of a ticket. |
+| FR-023 | The system shall allow authorised support users to change ticket statuses and shall support Open, Closed, On Hold, In Progress, Answered and Client Reply. |
 | FR-024 | The system shall allow support users to change the priority of a ticket. |
 | FR-025 | The system shall allow support users to change the department of a ticket. |
 | FR-026 | The system shall allow users to create tickets. |

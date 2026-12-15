@@ -54,7 +54,7 @@ Must Have requirements form the committed scope of the MVP. Should Have and Coul
 | FR-020 | Permission enforcement | Must | This is needed to ensure access control is properly enforced. |
 | FR-021 | Ticket escalation | Should | This is useful if a support user cannot resolve a ticket. |
 | FR-022 | Customer ratings | Won't | This feature isn't needed for the software to operate. |
-| FR-023 | Change ticket status | Should | Support users should be able to place tickets on hold. Basic open and closed statuses are mandatory under FR-030. |
+| FR-023 | Change ticket status | Must | All six ticket statuses and their defined automatic transitions are required for the MVP. |
 | FR-024 | Change ticket priority | Won't | This feature isn't needed for the software to operate. |
 | FR-025 | Change ticket department | Should | Support users should be able to change the department of a ticket. |
 | FR-026 | Create tickets | Must | This is needed for core functionality. |
