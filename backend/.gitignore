@@ -19,3 +19,7 @@ coverage.html
 
 # Temporary files
 *.tmp
+
+# Air development reload files
+tmp/
+build-errors.log
