@@ -1,0 +1,21 @@
+# Compiled Go executables
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Go test binaries
+*.test
+
+# Go coverage profiles
+coverage.out
+coverage.html
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Temporary files
+*.tmp
