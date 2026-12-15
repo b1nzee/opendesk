@@ -1,4 +1,5 @@
 # OpenDesk — Visual Design System
+
 Status: Accepted  
 Issue: #11
 
@@ -16,37 +17,37 @@ Use semantic CSS custom properties mapped to Tailwind utilities and shadcn/ui to
 
 | Token | Light | Dark | Purpose |
 |---|---|---|---|
-| background | #F8FAFC | #0F172A | Application canvas |
-| foreground | #0F172A | #F1F5F9 | Primary text |
-| card | #FFFFFF | #1E293B | Panels |
-| card-foreground | #0F172A | #F1F5F9 | Panel text |
-| popover | #FFFFFF | #1E293B | Menus and dialogs |
-| popover-foreground | #0F172A | #F1F5F9 | Menu text |
-| primary | #0F766E | #5EEAD4 | Primary actions |
-| primary-foreground | #FFFFFF | #042F2E | Primary action text |
-| primary-hover | #115E59 | #2DD4BF | Hover |
-| secondary | #E2E8F0 | #334155 | Secondary actions |
-| secondary-foreground | #0F172A | #F1F5F9 | Secondary text |
-| muted | #F1F5F9 | #334155 | Subtle surfaces |
-| muted-foreground | #475569 | #CBD5E1 | Supporting text |
-| accent | #CCFBF1 | #134E4A | Selected navigation |
-| accent-foreground | #115E59 | #CCFBF1 | Selected text |
-| border | #CBD5E1 | #475569 | Decorative separators |
-| input | #64748B | #94A3B8 | Interactive boundaries |
-| ring | #0F766E | #5EEAD4 | Focus indicator |
-| destructive | #B91C1C | #FCA5A5 | Destructive action |
-| destructive-foreground | #FFFFFF | #450A0A | Destructive action text |
+| background | ![Colour #F8FAFC](assets/colours/f8fafc.svg) `#F8FAFC` | ![Colour #0F172A](assets/colours/0f172a.svg) `#0F172A` | Application canvas |
+| foreground | ![Colour #0F172A](assets/colours/0f172a.svg) `#0F172A` | ![Colour #F1F5F9](assets/colours/f1f5f9.svg) `#F1F5F9` | Primary text |
+| card | ![Colour #FFFFFF](assets/colours/ffffff.svg) `#FFFFFF` | ![Colour #1E293B](assets/colours/1e293b.svg) `#1E293B` | Panels |
+| card-foreground | ![Colour #0F172A](assets/colours/0f172a.svg) `#0F172A` | ![Colour #F1F5F9](assets/colours/f1f5f9.svg) `#F1F5F9` | Panel text |
+| popover | ![Colour #FFFFFF](assets/colours/ffffff.svg) `#FFFFFF` | ![Colour #1E293B](assets/colours/1e293b.svg) `#1E293B` | Menus and dialogs |
+| popover-foreground | ![Colour #0F172A](assets/colours/0f172a.svg) `#0F172A` | ![Colour #F1F5F9](assets/colours/f1f5f9.svg) `#F1F5F9` | Menu text |
+| primary | ![Colour #0F766E](assets/colours/0f766e.svg) `#0F766E` | ![Colour #5EEAD4](assets/colours/5eead4.svg) `#5EEAD4` | Primary actions |
+| primary-foreground | ![Colour #FFFFFF](assets/colours/ffffff.svg) `#FFFFFF` | ![Colour #042F2E](assets/colours/042f2e.svg) `#042F2E` | Primary action text |
+| primary-hover | ![Colour #115E59](assets/colours/115e59.svg) `#115E59` | ![Colour #2DD4BF](assets/colours/2dd4bf.svg) `#2DD4BF` | Hover |
+| secondary | ![Colour #E2E8F0](assets/colours/e2e8f0.svg) `#E2E8F0` | ![Colour #334155](assets/colours/334155.svg) `#334155` | Secondary actions |
+| secondary-foreground | ![Colour #0F172A](assets/colours/0f172a.svg) `#0F172A` | ![Colour #F1F5F9](assets/colours/f1f5f9.svg) `#F1F5F9` | Secondary text |
+| muted | ![Colour #F1F5F9](assets/colours/f1f5f9.svg) `#F1F5F9` | ![Colour #334155](assets/colours/334155.svg) `#334155` | Subtle surfaces |
+| muted-foreground | ![Colour #475569](assets/colours/475569.svg) `#475569` | ![Colour #CBD5E1](assets/colours/cbd5e1.svg) `#CBD5E1` | Supporting text |
+| accent | ![Colour #CCFBF1](assets/colours/ccfbf1.svg) `#CCFBF1` | ![Colour #134E4A](assets/colours/134e4a.svg) `#134E4A` | Selected navigation |
+| accent-foreground | ![Colour #115E59](assets/colours/115e59.svg) `#115E59` | ![Colour #CCFBF1](assets/colours/ccfbf1.svg) `#CCFBF1` | Selected text |
+| border | ![Colour #CBD5E1](assets/colours/cbd5e1.svg) `#CBD5E1` | ![Colour #475569](assets/colours/475569.svg) `#475569` | Decorative separators |
+| input | ![Colour #64748B](assets/colours/64748b.svg) `#64748B` | ![Colour #94A3B8](assets/colours/94a3b8.svg) `#94A3B8` | Interactive boundaries |
+| ring | ![Colour #0F766E](assets/colours/0f766e.svg) `#0F766E` | ![Colour #5EEAD4](assets/colours/5eead4.svg) `#5EEAD4` | Focus indicator |
+| destructive | ![Colour #B91C1C](assets/colours/b91c1c.svg) `#B91C1C` | ![Colour #FCA5A5](assets/colours/fca5a5.svg) `#FCA5A5` | Destructive action |
+| destructive-foreground | ![Colour #FFFFFF](assets/colours/ffffff.svg) `#FFFFFF` | ![Colour #450A0A](assets/colours/450a0a.svg) `#450A0A` | Destructive action text |
 
 ### 3.1 Status colours
 Each status includes a text label; icons are supplementary. Only Open and Closed are mandatory ticket states.
 
 | Status | Light background / text | Dark background / text |
 |---|---|---|
-| Open / information | #DBEAFE / #1E40AF | #1E3A8A / #DBEAFE |
-| Closed / success | #DCFCE7 / #166534 | #14532D / #DCFCE7 |
-| Unassigned / neutral | #E2E8F0 / #334155 | #334155 / #E2E8F0 |
-| Warning | #FEF3C7 / #92400E | #78350F / #FEF3C7 |
-| Error | #FEE2E2 / #991B1B | #7F1D1D / #FEE2E2 |
+| Open / information | ![Colour #DBEAFE](assets/colours/dbeafe.svg) `#DBEAFE` / ![Colour #1E40AF](assets/colours/1e40af.svg) `#1E40AF` | ![Colour #1E3A8A](assets/colours/1e3a8a.svg) `#1E3A8A` / ![Colour #DBEAFE](assets/colours/dbeafe.svg) `#DBEAFE` |
+| Closed / success | ![Colour #DCFCE7](assets/colours/dcfce7.svg) `#DCFCE7` / ![Colour #166534](assets/colours/166534.svg) `#166534` | ![Colour #14532D](assets/colours/14532d.svg) `#14532D` / ![Colour #DCFCE7](assets/colours/dcfce7.svg) `#DCFCE7` |
+| Unassigned / neutral | ![Colour #E2E8F0](assets/colours/e2e8f0.svg) `#E2E8F0` / ![Colour #334155](assets/colours/334155.svg) `#334155` | ![Colour #334155](assets/colours/334155.svg) `#334155` / ![Colour #E2E8F0](assets/colours/e2e8f0.svg) `#E2E8F0` |
+| Warning | ![Colour #FEF3C7](assets/colours/fef3c7.svg) `#FEF3C7` / ![Colour #92400E](assets/colours/92400e.svg) `#92400E` | ![Colour #78350F](assets/colours/78350f.svg) `#78350F` / ![Colour #FEF3C7](assets/colours/fef3c7.svg) `#FEF3C7` |
+| Error | ![Colour #FEE2E2](assets/colours/fee2e2.svg) `#FEE2E2` / ![Colour #991B1B](assets/colours/991b1b.svg) `#991B1B` | ![Colour #7F1D1D](assets/colours/7f1d1d.svg) `#7F1D1D` / ![Colour #FEE2E2](assets/colours/fee2e2.svg) `#FEE2E2` |
 
 ## 4. Typography
 Use locally hosted Inter (subject to licence verification and inclusion of notices), falling back to system-ui, sans-serif. Use system monospace for ticket references and code. Set root size to 100% and use rem units.
