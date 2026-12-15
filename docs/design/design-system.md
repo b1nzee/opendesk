@@ -39,7 +39,7 @@ Use semantic CSS custom properties mapped to Tailwind utilities and shadcn/ui to
 | destructive-foreground | ![Colour #FFFFFF](assets/colours/ffffff.svg) `#FFFFFF` | ![Colour #450A0A](assets/colours/450a0a.svg) `#450A0A` | Destructive action text |
 
 ### 3.1 Status colours
-Each status includes a text label; icons are supplementary. Only Open and Closed are mandatory ticket states.
+Each status includes a text label; icons are supplementary. All six ticket states are mandatory.
 
 | Status | Light background / text | Dark background / text |
 |---|---|---|
@@ -48,6 +48,11 @@ Each status includes a text label; icons are supplementary. Only Open and Closed
 | Unassigned / neutral | ![Colour #E2E8F0](assets/colours/e2e8f0.svg) `#E2E8F0` / ![Colour #334155](assets/colours/334155.svg) `#334155` | ![Colour #334155](assets/colours/334155.svg) `#334155` / ![Colour #E2E8F0](assets/colours/e2e8f0.svg) `#E2E8F0` |
 | Warning | ![Colour #FEF3C7](assets/colours/fef3c7.svg) `#FEF3C7` / ![Colour #92400E](assets/colours/92400e.svg) `#92400E` | ![Colour #78350F](assets/colours/78350f.svg) `#78350F` / ![Colour #FEF3C7](assets/colours/fef3c7.svg) `#FEF3C7` |
 | Error | ![Colour #FEE2E2](assets/colours/fee2e2.svg) `#FEE2E2` / ![Colour #991B1B](assets/colours/991b1b.svg) `#991B1B` | ![Colour #7F1D1D](assets/colours/7f1d1d.svg) `#7F1D1D` / ![Colour #FEE2E2](assets/colours/fee2e2.svg) `#FEE2E2` |
+
+| On Hold | ![Colour #FEF3C7](assets/colours/fef3c7.svg) `#FEF3C7` / ![Colour #92400E](assets/colours/92400e.svg) `#92400E` | ![Colour #78350F](assets/colours/78350f.svg) `#78350F` / ![Colour #FEF3C7](assets/colours/fef3c7.svg) `#FEF3C7` |
+| In Progress | ![Colour #F3E8FF](assets/colours/f3e8ff.svg) `#F3E8FF` / ![Colour #6B21A8](assets/colours/6b21a8.svg) `#6B21A8` | ![Colour #581C87](assets/colours/581c87.svg) `#581C87` / ![Colour #F3E8FF](assets/colours/f3e8ff.svg) `#F3E8FF` |
+| Answered | ![Colour #E2E8F0](assets/colours/e2e8f0.svg) `#E2E8F0` / ![Colour #334155](assets/colours/334155.svg) `#334155` | ![Colour #334155](assets/colours/334155.svg) `#334155` / ![Colour #E2E8F0](assets/colours/e2e8f0.svg) `#E2E8F0` |
+| Client Reply | ![Colour #FEE2E2](assets/colours/fee2e2.svg) `#FEE2E2` / ![Colour #991B1B](assets/colours/991b1b.svg) `#991B1B` | ![Colour #7F1D1D](assets/colours/7f1d1d.svg) `#7F1D1D` / ![Colour #FEE2E2](assets/colours/fee2e2.svg) `#FEE2E2` |
 
 ## 4. Typography
 Use locally hosted Inter (subject to licence verification and inclusion of notices), falling back to system-ui, sans-serif. Use system monospace for ticket references and code. Set root size to 100% and use rem units.
@@ -106,7 +111,7 @@ Map semantic tokens to shadcn/ui and Tailwind using the selected supported versi
 - Test 320px, 768px and desktop widths, 200% text resize and keyboard navigation.
 - Test loading, empty, error, success and disabled states.
 - Verify supported browsers and screen-reader announcements during implementation.
-- Obtain project owner approval before marking this document Accepted.
+- Project owner approval obtained; implementation verification remains outstanding.
 
 ## 12. References
 - https://www.w3.org/TR/WCAG22/

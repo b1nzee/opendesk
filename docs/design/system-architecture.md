@@ -37,7 +37,7 @@ Reference environment: 2 vCPU, 4 GB RAM, SSD Linux host; provisional sizing, not
 | Authorisation | Central action, hierarchy and resource-scope policies |
 | Users | User lifecycle, role assignment, suspension |
 | Departments | Department membership and lifecycle |
-| Tickets | Creation, messages, assignment, open/closed transitions |
+| Tickets | Creation, messages, assignment, six-state lifecycle transitions |
 | Privacy | Export, deletion requests, policy publication |
 | Configuration | SMTP, spam controls, instance settings |
 | Audit | Append-only administrative events |
@@ -156,7 +156,7 @@ sequenceDiagram
  A-->>C: Committed result
 ```
 
-Creation inserts ticket and initial message atomically. For replies, lock ticket row, recheck scope/state and assign only if unassigned and actor is an eligible support agent replying in support capacity. A customer replying to their own ticket does not trigger assignment. Concurrent replies cannot overwrite first assignment. Close/reopen and reply operations serialise on the ticket row. Proposed closed tickets must reopen before replying. Use client submission identifiers for safe retries of ticket/message creation, scoped to actor and operation; reject conflicting reuse. Return success only after commit. Optional ticket notification delivery never blocks commit.
+Creation inserts ticket and initial message atomically. For replies, lock ticket row, recheck scope/state and assign only if unassigned and actor is an eligible support agent replying in support capacity. A customer replying to their own ticket does not trigger assignment. Concurrent replies cannot overwrite first assignment. Close/reopen and reply operations serialise on the ticket row. Closed tickets must reopen before replying. Use client submission identifiers for safe retries of ticket/message creation, scoped to actor and operation; reject conflicting reuse. Return success only after commit. Optional ticket notification delivery never blocks commit.
 
 Department deletion is restricted while tickets reference it; no cascading ticket deletion. Optional department transfer clears assignment if assignee is not eligible in destination, atomically with department change. Membership removal clears affected assignments or blocks change until reassignment; proposed clear-and-audit policy. Define lock ordering and bounded retries for transient deadlocks. Database constraints backstop service invariants; ERD will specify exact keys and indexes.
 
@@ -226,3 +226,7 @@ ADR-005–008 accepted by the project owner on 2026-12-15. Requirement amendment
 - [ ] Mermaid rendering, threat model, dependency/licence checks, TLS setup and implementation verification.
 
 Next: issue #14 database ERD, including singleton ownership, role hierarchy, ticket assignment consistency, session/token storage, audit/outbox and privacy retention constraints. This is a design baseline, not a security audit or proof of compliance.
+
+### Six-state ticket lifecycle (mandatory MVP)
+
+Allowed stored values: `open`, `closed`, `on_hold`, `in_progress`, `answered`, `client_reply`. New and reopened tickets become Open. A customer reply sets Client Reply; an eligible support reply in support capacity sets Answered, including when On Hold. Closed tickets must be reopened before replying. Authorised agents may manually change statuses within their permitted scope; customers may only close or reopen their own tickets. Reply insertion and status update are atomic under the ticket row lock. Status changes alone do not alter assignment. Set `closed_at` on closure and clear it on reopening.

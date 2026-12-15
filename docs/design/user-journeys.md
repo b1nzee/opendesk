@@ -1,10 +1,12 @@
 # OpenDesk — User Journeys
+
 **Issue:** #9  
 **Status:** Accepted  
 **Scope:** MVP  
 **Date:** 2026-12-15
 
 ## 1. Purpose
+
 Define the principal user interactions, successful outcomes, alternative paths and failure states before wireframing. These journeys describe behaviour rather than final page layouts or API contracts.
 
 Sources: [Functional requirements](../functional-requirements.md), [Roles and permissions](../roles-and-permissions.md), [MVP scope](../mvp-scope.md), [Non-functional requirements](../non-functional-requirements.md). The MVP prioritisation determines which features are committed; the permission matrix determines who may perform them.
@@ -22,6 +24,7 @@ Sources: [Functional requirements](../functional-requirements.md), [Roles and pe
 All four application roles may use the personal ticket workflow. Personas are illustrative, not user research findings.
 
 ## 3. Shared interaction rules
+
 - Every protected operation requires server-side authentication, action permission and resource scope checks. Hidden navigation is not an access control mechanism.
 - Denied requests must not reveal protected data. Expired sessions require authentication; suspended users cannot continue using existing sessions.
 - Forms provide accessible labels, keyboard operation, field errors and a clear submission outcome. Preserve non-sensitive input on recoverable errors; never repopulate passwords or recovery secrets.
@@ -31,6 +34,7 @@ All four application roles may use the personal ticket workflow. Personas are il
 - Support 320px viewports, 200% text resizing and WCAG 2.2 AA; verify manually as well as with automated checks.
 
 ## 4. Installation and initial setup (UJ-01)
+
 **Actor:** Server operator / prospective Super Administrator. **Priority:** Must. **Trace:** FR-008, 040, 047, 049, 054, 055; NFR-002, 028, 030.
 
 **Entry:** Clean Linux deployment with database and HTTPS configured. **Outcome:** Exactly one owner, setup locked, instance ready for customer use.
@@ -53,6 +57,7 @@ flowchart TD
 Proposed safeguard: one-time server-provisioned setup secret, never an unrestricted public first-visitor wizard. SMTP failure is reported and configuration can be retried; public readiness requires working password recovery. Owner creation must resist concurrent setup attempts. Do not allow a second owner after initialisation.
 
 ## 5. Authentication and account journeys
+
 ### UJ-02 — Registration (Must)
 **Actor:** Visitor. **Trace:** FR-002, 006, 047, 054; NFR-001, 005, 029.
 
@@ -125,6 +130,7 @@ flowchart TD
 Proposed: owner recovery uses the protected server procedure; ordinary reset must not remove TOTP. SMTP failures are logged safely and users can retry later. Reset tokens are never logged.
 
 ## 6. Customer journeys
+
 ### UJ-06 — Create and view ticket (Must)
 **Trace:** FR-026, 027, 033, 034, 047; NFR-014, 015.
 
@@ -159,7 +165,7 @@ flowchart TD
  H -- No --> J[Show error and refresh if stale]
 ```
 
-Proposed: closed tickets are read-only until reopened. Closing requires confirmation. Invalid or stale state changes are rejected; the latest state is shown. Optional reply notifications do not block successful persistence.
+Closed tickets are read-only until reopened. Closing requires confirmation. Invalid or stale state changes are rejected; the latest state is shown. Optional reply notifications do not block successful persistence.
 
 ### UJ-08 — Request account deletion (Must)
 **Trace:** FR-013, 055; NFR-029, 032, 033.
@@ -167,6 +173,7 @@ Proposed: closed tickets are read-only until reopened. Closing requires confirma
 User opens privacy/account settings, reviews the consequences, confirms the request after reauthentication, and receives acknowledgement. Duplicate pending requests are handled without duplication. An authorised administrator reviews the request under the documented retention procedure; submission does not promise immediate deletion. The protected owner cannot request deletion while holding ownership. The precise request lifecycle and retention exceptions require architecture/data-design approval.
 
 ## 7. Support Agent journeys
+
 ### UJ-09 — Department queue and first reply (Must)
 **Trace:** FR-027, 028, 029, 033, 035, 047; NFR-006, 015.
 
@@ -195,9 +202,10 @@ Agent opens a ticket, chooses close or reopen, confirms where appropriate, and t
 ### UJ-11 — Additional support actions (Optional)
 **Trace:** FR-021, 023, 025, 031 (Should); FR-032 (Could).
 
-Search/filter within authorised scope; escalate to eligible support users; apply additional supported statuses; change department; transfer to an eligible agent within the department or unassign self. Each action rechecks scope, permissions and target eligibility, records applicable audit events and refreshes the queue. Department changes must not leave an ineligible assignee; exact reassignment policy remains open. Do not expose unfinished optional actions in the MVP.
+Search/filter within authorised scope; escalate to eligible support users; change department; transfer to an eligible agent within the department or unassign self. Each action rechecks scope, permissions and target eligibility, records applicable audit events and refreshes the queue. Department changes must not leave an ineligible assignee; exact reassignment policy remains open. Do not expose unfinished optional actions in the MVP.
 
 ## 8. Administrator journeys
+
 ### UJ-12 — Manage users and assign roles (Must)
 **Trace:** FR-015, 017, 019, 020, 055; NFR-006, 007.
 
@@ -249,6 +257,7 @@ Exports exclude credentials, authentication secrets and unrelated personal data.
 Authorised administrator opens configuration, adjusts permitted rate limits/message lengths or privacy information, validates and saves. Reject unsafe or invalid values; preserve previous configuration on failure. Proposed: support an external HTTPS privacy-policy link for MVP, with safe URL validation. CAPTCHA and IP/domain blocking are optional under FR-046 and 048; CAPTCHA configuration is owner-only under the permission matrix.
 
 ## 9. Super Administrator journeys
+
 ### UJ-17 — Configure SMTP (Must)
 **Trace:** FR-040, 005, 055; NFR-002, 014, 030, 031.
 
@@ -328,7 +337,11 @@ These are proposed safeguards or unresolved details, not changes to the approved
 - [x] Requirement references and access boundaries recorded.
 - [x] Wireframe handoff and accessibility states identified.
 - [x] Unresolved decisions explicitly recorded.
-- [ ] Stakeholder approval obtained.
-- [ ] Mermaid rendering verified on GitHub.
+- [x] Stakeholder approval obtained.
+- [x] Mermaid rendering verified on GitHub.
 
 No implementation, security testing or usability testing has been performed by this document. Approval establishes a design baseline, not proof of compliance.
+
+### Six-state ticket lifecycle (mandatory MVP)
+
+Allowed stored values: `open`, `closed`, `on_hold`, `in_progress`, `answered`, `client_reply`. New and reopened tickets become Open. A customer reply sets Client Reply; an eligible support reply in support capacity sets Answered, including when On Hold. Closed tickets must be reopened before replying. Authorised agents may manually change statuses within their permitted scope; customers may only close or reopen their own tickets. Reply insertion and status update are atomic under the ticket row lock. Status changes alone do not alter assignment. Set `closed_at` on closure and clear it on reopening.
