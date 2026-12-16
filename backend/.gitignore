@@ -16,6 +16,7 @@ coverage.html
 .env
 .env.*
 !.env.example
+!.env.test.example
 
 # Temporary files
 *.tmp

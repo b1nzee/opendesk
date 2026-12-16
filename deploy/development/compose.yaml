@@ -12,6 +12,19 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
 
+  postgres-test:
+    image: postgres:18
+    container_name: opendesk-postgres-test
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: opendesk_test
+      POSTGRES_USER: opendesk_test
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:?POSTGRES_TEST_PASSWORD must be set}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - ./postgres-test/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
   mailpit:
     image: axllent/mailpit:latest
     container_name: opendesk-mailpit
