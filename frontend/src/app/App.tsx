@@ -23,7 +23,7 @@ function HomePage() {
   });
 
   return (
-    <>
+    <main>
       <h1 className="text-3xl font-bold text-teal-700">Welcome to OpenDesk</h1>
       <Button asChild>
         <Link to={{ pathname: "/login" }}>Go to login</Link>
@@ -34,16 +34,16 @@ function HomePage() {
       {q.isError && (<p>Unable to connect to backend</p>)}
 
       {q.isSuccess && (<p>Backend connected: {q.data.status}</p>)}
-    </>
+    </main>
   )
 }
 
 function LoginPage() {
   return (
-    <>
+    <main>
       <h1>Login</h1>
       <Link to={{ pathname: "/" }}>Go to home</Link>
-    </>
+    </main>
   )
 }
 

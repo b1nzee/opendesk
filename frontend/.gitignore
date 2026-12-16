@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Test coverage reports
+coverage/
+
+# Playwright reports and artefacts
+playwright-report/
+test-results/

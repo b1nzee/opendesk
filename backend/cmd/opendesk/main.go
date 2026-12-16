@@ -15,22 +15,9 @@ type HealthResponse struct {
 	Status string `json:"status"`
 }
 
-func main() {
-	cfg, configErr := config.Load()
-	if configErr != nil {
-		log.Fatal("Failed to load configuration: ", configErr)
-	}
-
-	connPool, err := database.Connect(cfg.DatabaseURL)
-	if err != nil {
-		log.Fatal("Failed to connect to database: ", err)
-	}
-
-	log.Print("Successfully connected to PostgreSQL")
-
-	defer connPool.Close()
-
+func newRouter() http.Handler {
 	router := chi.NewRouter()
+
 	router.Use(middleware.Logger)
 
 	healthHandler := func(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +34,26 @@ func main() {
 
 	router.Get("/health", healthHandler)
 	router.Get("/api/v1/health", healthHandler)
+
+	return router
+}
+
+func main() {
+	cfg, configErr := config.Load()
+	if configErr != nil {
+		log.Fatal("Failed to load configuration: ", configErr)
+	}
+
+	connPool, err := database.Connect(cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal("Failed to connect to database: ", err)
+	}
+
+	log.Print("Successfully connected to PostgreSQL")
+
+	defer connPool.Close()
+
+	router := newRouter()
 
 	serverErr := http.ListenAndServe(":8080", router)
 	if serverErr != nil {
