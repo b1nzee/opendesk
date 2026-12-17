@@ -12,6 +12,12 @@
   <a href="#contributing">
     <img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="Pull Requests Welcome">
   </a>
+  <a href="https://github.com/b1nzee/opendesk/actions/workflows/ci.yml">
+    <img
+      src="https://github.com/b1nzee/opendesk/actions/workflows/ci.yml/badge.svg"
+      alt="CI Status"
+    >
+  </a>
 </p>
 
 <p align="center">
@@ -28,8 +34,11 @@ OpenDesk is a support ticket system intended to be self-hosted by small business
 ## Project Status
 
 > [!IMPORTANT]
-> OpenDesk is currently in pre-alpha (planning) and is not
-> yet available for installation or production use.
+> OpenDesk is currently in **pre-alpha development** and is not yet ready for production use.
+
+Development is underway, with the initial project architecture, development environment, database schema and automated testing infrastructure established.
+
+Core functionality, including authentication, ticket management and the administrative interface, is still under development.
 
 ## Planned Features
 
@@ -67,15 +76,70 @@ The primary objectives behind this project are:
 
 ## Roadmap
 
-- [x] Project planning
+- [x] Project planning and requirements
+- [x] Initial development environment setup
+- [x] Backend and frontend project foundations
+- [x] Initial database schema and migrations
 - [ ] System and UI design
-- [ ] Development environment setup
-- [ ] MVP development
-- [ ] Testing and quality assurance
+- [ ] Authentication and initial setup
+- [ ] Core ticket management
+- [ ] Administrative features
+- [ ] MVP testing and quality assurance
 - [ ] Initial public release
+
+Progress is tracked through [GitHub Issues](https://github.com/b1nzee/opendesk/issues) and the project's development milestones.
 
 ## Installation
 OpenDesk is not yet available for installation. Installation and configuration instructions will be provided once the initial release is available.
+
+## Development
+
+OpenDesk is under active development. The repository contains the backend, frontend, database migrations, and local development infrastructure.
+
+### Technology Stack
+
+| Component | Technology |
+|---|---|
+| Backend | Go |
+| Frontend | Next.js and TypeScript |
+| Database | PostgreSQL 18 |
+| Database migrations | Goose |
+| SQL code generation | sqlc |
+| Local infrastructure | Docker Compose |
+| Email testing | Mailpit |
+| Continuous integration | GitHub Actions |
+
+### Local Development
+
+The development environment is configured in `deploy/development/`.
+
+Database setup requires:
+
+1. Starting the PostgreSQL containers.
+2. Applying Goose migrations.
+3. Running the database provisioning script to configure restricted database roles and permissions.
+
+Database provisioning on Windows:
+
+```cmd
+cd deploy\development
+provision-db.cmd development
+```
+
+The provisioning script must be executed after the database migrations have been applied.
+
+### Testing
+
+Run the backend test suite from the `backend` directory:
+
+```bash
+go test ./...
+```
+
+PostgreSQL integration tests require the dedicated test database to be running and correctly initialised.
+
+> [!NOTE]
+> The development environment is intended for contributors. OpenDesk is not yet ready for production deployment.
 
 ## Contributing
 Contributions, feedback and suggestions are welcome!
