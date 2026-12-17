@@ -1,0 +1,35 @@
+-- name: CreateCustomer :one
+INSERT INTO users (id, role_id, username, email, display_name, password_hash)
+VALUES (
+  $1,
+  '44444444-4444-4444-8444-444444444444',
+  $2,
+  $3,
+  $4,
+  $5
+)
+RETURNING id, username, email, role_id;
+
+-- name: CreateSuperAdministrator :one
+INSERT INTO users (id, role_id, username, email, display_name, password_hash)
+VALUES (
+  $1,
+  '11111111-1111-4111-8111-111111111111',
+  $2,
+  $3,
+  $4,
+  $5
+)
+RETURNING id, username, email, role_id;
+
+-- name: CompleteInstallation :one
+UPDATE instance_state
+SET owner_id = $1, completed_at = NOW()
+WHERE id = 1 AND completed_at IS NULL
+RETURNING owner_id, completed_at;
+
+-- name: LockInstallationState :one
+SELECT id, completed_at
+FROM instance_state
+WHERE id = 1
+FOR UPDATE;
