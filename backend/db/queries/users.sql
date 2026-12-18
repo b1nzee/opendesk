@@ -33,3 +33,18 @@ SELECT id, completed_at
 FROM instance_state
 WHERE id = 1
 FOR UPDATE;
+
+-- name: GetUserByID :one
+SELECT id, role_id, username, email, display_name, state, verified_at
+FROM users
+WHERE id = $1;
+
+-- name: GetUserByUsername :one
+SELECT id, role_id, username, email, display_name, state, verified_at
+FROM users
+WHERE LOWER(username) = LOWER($1);
+
+-- name: GetUserByEmail :one
+SELECT id, role_id, username, email, display_name, state, verified_at
+FROM users
+WHERE LOWER(email) = LOWER($1);
