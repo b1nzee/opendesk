@@ -11,6 +11,224 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+func TestGetUserNotFound(t *testing.T) {
+	pool := setupTestDatabase(t)
+	ctx := context.Background()
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Failed to begin transaction: %v", err)
+	}
+
+	t.Cleanup(func() {
+		_ = tx.Rollback(ctx)
+	})
+
+	queries := db.New(pool).WithTx(tx)
+
+	testCases := []struct {
+		name  string
+		query func() error
+	}{
+		{
+			name: "GetUserByID",
+			query: func() error {
+				_, err := queries.GetUserByID(
+					ctx,
+					mustUUID(t, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+				)
+
+				return err
+			},
+		},
+		{
+			name: "GetUserByUsername",
+			query: func() error {
+				_, err := queries.GetUserByUsername(
+					ctx,
+					"nonexistentuser",
+				)
+
+				return err
+			},
+		},
+		{
+			name: "GetUserByEmail",
+			query: func() error {
+				_, err := queries.GetUserByEmail(
+					ctx,
+					"nonexistent@example.com",
+				)
+
+				return err
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.query()
+
+			if !errors.Is(err, pgx.ErrNoRows) {
+				t.Fatalf("Expected pgx.ErrNoRows, got: %v", err)
+			}
+		})
+	}
+}
+
+func TestGetUserByEmail(t *testing.T) {
+	pool := setupTestDatabase(t)
+	ctx := context.Background()
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Failed to begin transaction: %v", err)
+	}
+
+	t.Cleanup(func() {
+		_ = tx.Rollback(ctx)
+	})
+
+	queries := db.New(pool).WithTx(tx)
+
+	expectedUsername := "TestCustomer"
+	expectedEmail := "TestCustomer@Example.com"
+
+	newCustomer, err := queries.CreateCustomer(ctx, db.CreateCustomerParams{
+		ID:           mustUUID(t, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+		Username:     expectedUsername,
+		Email:        expectedEmail,
+		DisplayName:  "Test Customer",
+		PasswordHash: "test-placeholder-hash",
+	})
+
+	if err != nil {
+		t.Fatalf("Failed to create Customer: %v", err)
+	}
+
+	t.Logf("Created customer: %s (%s)", newCustomer.Username, newCustomer.Email)
+
+	customer, err := queries.GetUserByEmail(ctx, "testcustomer@example.com")
+
+	if err != nil {
+		t.Fatalf("Error getting the customer by their email: %v", err)
+	}
+
+	if newCustomer.ID != customer.ID {
+		t.Fatalf("Customer IDs don't match. Got %v, expected %v", customer.ID, newCustomer.ID)
+	}
+
+	if expectedUsername != customer.Username {
+		t.Fatalf("Customer usernames don't match. Got %v, expected %v", customer.Username, expectedUsername)
+	}
+
+	if expectedEmail != customer.Email {
+		t.Fatalf("Customer emails don't match. Got %v, expected %v", customer.Email, expectedEmail)
+	}
+}
+
+func TestGetUserByUsername(t *testing.T) {
+	pool := setupTestDatabase(t)
+	ctx := context.Background()
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Failed to begin transaction: %v", err)
+	}
+
+	t.Cleanup(func() {
+		_ = tx.Rollback(ctx)
+	})
+
+	queries := db.New(pool).WithTx(tx)
+
+	expectedUsername := "TestCustomer"
+	expectedEmail := "customer@example.com"
+
+	newCustomer, err := queries.CreateCustomer(ctx, db.CreateCustomerParams{
+		ID:           mustUUID(t, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+		Username:     expectedUsername,
+		Email:        expectedEmail,
+		DisplayName:  "Test Customer",
+		PasswordHash: "test-placeholder-hash",
+	})
+
+	if err != nil {
+		t.Fatalf("Failed to create Customer: %v", err)
+	}
+
+	t.Logf("Created customer: %s (%s)", newCustomer.Username, newCustomer.Email)
+
+	customer, err := queries.GetUserByUsername(ctx, "testcustomer")
+
+	if err != nil {
+		t.Fatalf("Error getting the customer by their username: %v", err)
+	}
+
+	if newCustomer.ID != customer.ID {
+		t.Fatalf("Customer IDs don't match. Got %v, expected %v", customer.ID, newCustomer.ID)
+	}
+
+	if expectedUsername != customer.Username {
+		t.Fatalf("Customer usernames don't match. Got %v, expected %v", customer.Username, expectedUsername)
+	}
+
+	if expectedEmail != customer.Email {
+		t.Fatalf("Customer emails don't match. Got %v, expected %v", customer.Email, expectedEmail)
+	}
+}
+
+func TestGetUserByID(t *testing.T) {
+	pool := setupTestDatabase(t)
+	ctx := context.Background()
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Failed to begin transaction: %v", err)
+	}
+
+	t.Cleanup(func() {
+		_ = tx.Rollback(ctx)
+	})
+
+	queries := db.New(pool).WithTx(tx)
+
+	expectedUsername := "testcustomer"
+	expectedEmail := "customer@example.com"
+
+	newCustomer, err := queries.CreateCustomer(ctx, db.CreateCustomerParams{
+		ID:           mustUUID(t, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+		Username:     expectedUsername,
+		Email:        expectedEmail,
+		DisplayName:  "Test Customer",
+		PasswordHash: "test-placeholder-hash",
+	})
+
+	if err != nil {
+		t.Fatalf("Failed to create Customer: %v", err)
+	}
+
+	t.Logf("Created customer: %s (%s)", newCustomer.Username, newCustomer.Email)
+
+	customer, err := queries.GetUserByID(ctx, newCustomer.ID)
+
+	if err != nil {
+		t.Fatalf("Error getting the customer by their ID: %v", err)
+	}
+
+	if newCustomer.ID != customer.ID {
+		t.Fatalf("Customer IDs don't match. Got %v, expected %v", customer.ID, newCustomer.ID)
+	}
+
+	if expectedUsername != customer.Username {
+		t.Fatalf("Customer usernames don't match. Got %v, expected %v", customer.Username, expectedUsername)
+	}
+
+	if expectedEmail != customer.Email {
+		t.Fatalf("Customer emails don't match. Got %v, expected %v", customer.Email, expectedEmail)
+	}
+}
+
 func TestCompleteInstallationAsSetupRole(t *testing.T) {
 	pool := setupTestDatabase(t)
 	ctx := context.Background()

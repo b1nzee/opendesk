@@ -122,6 +122,99 @@ func (q *Queries) CreateSuperAdministrator(ctx context.Context, arg CreateSuperA
 	return i, err
 }
 
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT id, role_id, username, email, display_name, state, verified_at
+FROM users
+WHERE LOWER(email) = LOWER($1)
+`
+
+type GetUserByEmailRow struct {
+	ID          pgtype.UUID
+	RoleID      pgtype.UUID
+	Username    string
+	Email       string
+	DisplayName string
+	State       string
+	VerifiedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (GetUserByEmailRow, error) {
+	row := q.db.QueryRow(ctx, getUserByEmail, lower)
+	var i GetUserByEmailRow
+	err := row.Scan(
+		&i.ID,
+		&i.RoleID,
+		&i.Username,
+		&i.Email,
+		&i.DisplayName,
+		&i.State,
+		&i.VerifiedAt,
+	)
+	return i, err
+}
+
+const getUserByID = `-- name: GetUserByID :one
+SELECT id, role_id, username, email, display_name, state, verified_at
+FROM users
+WHERE id = $1
+`
+
+type GetUserByIDRow struct {
+	ID          pgtype.UUID
+	RoleID      pgtype.UUID
+	Username    string
+	Email       string
+	DisplayName string
+	State       string
+	VerifiedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error) {
+	row := q.db.QueryRow(ctx, getUserByID, id)
+	var i GetUserByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.RoleID,
+		&i.Username,
+		&i.Email,
+		&i.DisplayName,
+		&i.State,
+		&i.VerifiedAt,
+	)
+	return i, err
+}
+
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT id, role_id, username, email, display_name, state, verified_at
+FROM users
+WHERE LOWER(username) = LOWER($1)
+`
+
+type GetUserByUsernameRow struct {
+	ID          pgtype.UUID
+	RoleID      pgtype.UUID
+	Username    string
+	Email       string
+	DisplayName string
+	State       string
+	VerifiedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) GetUserByUsername(ctx context.Context, lower string) (GetUserByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getUserByUsername, lower)
+	var i GetUserByUsernameRow
+	err := row.Scan(
+		&i.ID,
+		&i.RoleID,
+		&i.Username,
+		&i.Email,
+		&i.DisplayName,
+		&i.State,
+		&i.VerifiedAt,
+	)
+	return i, err
+}
+
 const lockInstallationState = `-- name: LockInstallationState :one
 SELECT id, completed_at
 FROM instance_state
