@@ -50,7 +50,7 @@ jobs:
 
       - name: Run backend unit and HTTP tests
         working-directory: backend
-        run: go test ./internal/validation ./cmd/opendesk -count=1 -coverprofile=coverage.out
+        run: go test ./... -count=1 -coverprofile=coverage.out
 
       - name: Upload backend coverage
         if: always()
@@ -182,8 +182,13 @@ jobs:
             -U opendesk_test -d opendesk_test \
             -f ../deploy/development/postgres/grants.sql
 
+      - name: Run static analysis with integration tests
+        run: go vet -tags=integration ./...
+
       - name: Run PostgreSQL integration tests
-        run: go test ./internal/database -v -count=1
+        env:
+          CGO_ENABLED: "1"
+        run: go test -tags=integration -race ./... -v -count=1
 
   e2e:
     name: Browser & Accessibility Tests

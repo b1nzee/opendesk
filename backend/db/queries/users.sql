@@ -1,8 +1,7 @@
 -- name: CreateCustomer :one
-INSERT INTO users (id, role_id, username, email, display_name, password_hash)
+INSERT INTO users (id, username, email, display_name, password_hash)
 VALUES (
   $1,
-  '44444444-4444-4444-8444-444444444444',
   $2,
   $3,
   $4,
@@ -24,7 +23,11 @@ RETURNING id, username, email, role_id;
 
 -- name: CompleteInstallation :one
 UPDATE instance_state
-SET owner_id = $1, completed_at = NOW()
+SET
+  owner_id = $1,
+  completed_at = NOW(),
+  setup_hash = NULL,
+  setup_expires_at = NULL
 WHERE id = 1 AND completed_at IS NULL
 RETURNING owner_id, completed_at;
 

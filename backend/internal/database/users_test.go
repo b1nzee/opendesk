@@ -1,3 +1,5 @@
+//go:build integration
+
 package database
 
 import (
@@ -10,6 +12,105 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+func TestCannotCreateSuperAdministratorAsAppRole(t *testing.T) {
+	pool := setupTestDatabase(t)
+	ctx := context.Background()
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Failed to begin transaction: %v", err)
+	}
+
+	t.Cleanup(func() {
+		_ = tx.Rollback(ctx)
+	})
+
+	_, err = tx.Exec(ctx, "SET LOCAL ROLE opendesk_app")
+
+	if err != nil {
+		t.Fatalf("Failed to set local role: %v", err)
+	}
+
+	queries := db.New(pool).WithTx(tx)
+
+	_, err = queries.CreateSuperAdministrator(ctx, db.CreateSuperAdministratorParams{
+		ID:           mustUUID(t, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+		Username:     "testowner",
+		DisplayName:  "Test Owner",
+		PasswordHash: "not-a-valid-hash",
+		Email:        "owner@example.com",
+	})
+
+	var pgErr *pgconn.PgError
+
+	if !errors.As(err, &pgErr) {
+		t.Fatalf("Expected a PostgreSQL error, got: %v", err)
+	}
+
+	if pgErr.Code != "42501" {
+		t.Errorf(
+			"Expected insufficient privilege violation (42501), got: %s",
+			pgErr.Code,
+		)
+	}
+}
+
+func TestCreateCustomerAsAppRole(t *testing.T) {
+	pool := setupTestDatabase(t)
+	ctx := context.Background()
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Failed to begin transaction: %v", err)
+	}
+
+	t.Cleanup(func() {
+		_ = tx.Rollback(ctx)
+	})
+
+	_, err = tx.Exec(ctx, "SET LOCAL ROLE opendesk_app")
+
+	if err != nil {
+		t.Fatalf("Failed to set local role: %v", err)
+	}
+
+	queries := db.New(pool).WithTx(tx)
+
+	customer, err := queries.CreateCustomer(ctx, db.CreateCustomerParams{
+		ID:           mustUUID(t, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+		Username:     "testuser",
+		DisplayName:  "Test User",
+		PasswordHash: "not-a-valid-hash",
+		Email:        "test@example.com",
+	})
+
+	if err != nil {
+		t.Fatalf("Failed to create a customer: %v", err)
+	}
+
+	if customer.RoleID != mustUUID(t, "44444444-4444-4444-8444-444444444444") {
+		t.Fatalf("Expected customer to have Customer role, got %v", customer.RoleID)
+	}
+
+	storedCustomer, err := queries.GetUserByID(ctx, customer.ID)
+
+	if err != nil {
+		t.Fatalf("Failed to get stored customer: %v", err)
+	}
+
+	if storedCustomer.State != "active" {
+		t.Fatalf("Expected customer state to be active, got %v", storedCustomer.State)
+	}
+
+	if storedCustomer.VerifiedAt.Valid {
+		t.Fatal("Expected newly created customer to be unverified")
+	}
+
+	if storedCustomer.RoleID != customer.RoleID {
+		t.Fatalf("Expected stored customer role to match original role, got: %v", storedCustomer.RoleID)
+	}
+}
 
 func TestGetUserNotFound(t *testing.T) {
 	pool := setupTestDatabase(t)
