@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getInstallationPreflight = `-- name: GetInstallationPreflight :one
+SELECT completed_at, setup_hash, setup_expires_at
+FROM instance_state
+WHERE id = 1
+`
+
+type GetInstallationPreflightRow struct {
+	CompletedAt    pgtype.Timestamptz
+	SetupHash      []byte
+	SetupExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetInstallationPreflight(ctx context.Context) (GetInstallationPreflightRow, error) {
+	row := q.db.QueryRow(ctx, getInstallationPreflight)
+	var i GetInstallationPreflightRow
+	err := row.Scan(&i.CompletedAt, &i.SetupHash, &i.SetupExpiresAt)
+	return i, err
+}
+
 const getInstallationState = `-- name: GetInstallationState :one
 SELECT id, owner_id, completed_at, registration_enabled
 FROM instance_state
@@ -36,6 +55,24 @@ func (q *Queries) GetInstallationState(ctx context.Context) (GetInstallationStat
 	return i, err
 }
 
+const getSetupCredentials = `-- name: GetSetupCredentials :one
+SELECT setup_hash, setup_expires_at
+FROM instance_state
+WHERE id = 1
+`
+
+type GetSetupCredentialsRow struct {
+	SetupHash      []byte
+	SetupExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetSetupCredentials(ctx context.Context) (GetSetupCredentialsRow, error) {
+	row := q.db.QueryRow(ctx, getSetupCredentials)
+	var i GetSetupCredentialsRow
+	err := row.Scan(&i.SetupHash, &i.SetupExpiresAt)
+	return i, err
+}
+
 const setRegistrationEnabled = `-- name: SetRegistrationEnabled :one
 UPDATE instance_state
 SET registration_enabled = $1
@@ -52,5 +89,29 @@ func (q *Queries) SetRegistrationEnabled(ctx context.Context, registrationEnable
 	row := q.db.QueryRow(ctx, setRegistrationEnabled, registrationEnabled)
 	var i SetRegistrationEnabledRow
 	err := row.Scan(&i.ID, &i.RegistrationEnabled)
+	return i, err
+}
+
+const storeSetupToken = `-- name: StoreSetupToken :one
+UPDATE instance_state
+SET setup_hash = $1, setup_expires_at = $2
+WHERE id = 1 AND completed_at IS NULL
+RETURNING id, setup_expires_at
+`
+
+type StoreSetupTokenParams struct {
+	SetupHash      []byte
+	SetupExpiresAt pgtype.Timestamptz
+}
+
+type StoreSetupTokenRow struct {
+	ID             int16
+	SetupExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) StoreSetupToken(ctx context.Context, arg StoreSetupTokenParams) (StoreSetupTokenRow, error) {
+	row := q.db.QueryRow(ctx, storeSetupToken, arg.SetupHash, arg.SetupExpiresAt)
+	var i StoreSetupTokenRow
+	err := row.Scan(&i.ID, &i.SetupExpiresAt)
 	return i, err
 }

@@ -1,189 +1,855 @@
 # OpenDesk — Automated Testing Guide
 
-This guide describes the initial testing infrastructure for OpenDesk. It covers Go unit and HTTP tests, PostgreSQL integration tests, React component tests, browser and accessibility tests, and a local performance smoke test. These are representative tests establishing the tooling; they do not constitute comprehensive coverage of OpenDesk functionality.
+## Overview
 
-Run commands from the directory specified in each section. See [Getting Started](getting-started.md) for installation and local environment setup.
+OpenDesk uses automated testing to verify application behaviour, maintain code quality and prevent regressions throughout development.
 
-## 1. Test strategy
+Tests are divided into multiple layers so that application logic can be tested independently from external infrastructure, while integration tests verify that components work together correctly.
 
-| Layer | Tools | Purpose | External services |
-| --- | --- | --- | --- |
-| Backend unit | Go `testing` | Verify small units of application logic | None |
-| Backend HTTP | Go `testing`, `net/http/httptest` | Exercise Chi routes and response contracts without opening a port | None for current health tests |
-| Database integration | Go `testing`, pgx, PostgreSQL 18 | Verify real connections, SQL execution and transaction rollback | Dedicated local test database |
-| Frontend component | Vitest, React Testing Library, jsdom | Verify rendered UI, states and interactions | None; mock `fetch` |
-| End-to-end | Playwright, Chromium | Verify routing and page behaviour in a real browser | Vite launched by Playwright; API mocked for current smoke tests |
-| Accessibility | `@axe-core/playwright` | Detect supported accessibility violations | Same browser test environment |
-| Performance smoke | k6 | Check basic API availability, request failures and response times | Running local Go backend |
+## Testing Strategy
 
-Tests should be independent, repeatable and safe to run. Never point test scripts at production infrastructure or credentials.
+| Test Type | Technology | Purpose |
+|---|---|---|
+| Backend unit tests | Go testing | Verify functions, validation and business logic |
+| HTTP handler tests | Go httptest | Verify HTTP requests, responses and middleware |
+| Database integration tests | PostgreSQL and pgx | Verify queries, constraints, transactions and permissions |
+| Service integration tests | Go and PostgreSQL | Verify business operations against a real database |
+| HTTP integration tests | Go httptest and PostgreSQL | Verify complete backend request flows |
+| Frontend unit and component tests | Vitest and React Testing Library | Verify frontend behaviour and components |
+| Browser tests | Playwright | Verify application behaviour in a real browser |
+| Accessibility tests | axe-core and Playwright | Detect common accessibility violations |
+| Performance tests | k6 | Measure application performance under defined workloads |
 
-## 2. Backend unit and HTTP tests
+Tests should be independent, repeatable and safe to execute.
 
-From `backend/`:
+Production databases and production credentials must never be used for automated testing.
 
-```sh
+---
+
+## 1. Backend Testing
+
+The backend uses Go's built-in `testing` package.
+
+Test files must use the `_test.go` suffix.
+
+### Running Unit Tests
+
+From the `backend` directory:
+
+```bash
 go test ./... -count=1
 ```
 
-To run individual packages verbosely:
+The `-count=1` option disables cached test results, ensuring that tests are executed again.
 
-```sh
+To run tests with verbose output:
+
+```bash
+go test ./... -v -count=1
+```
+
+### Testing Individual Packages
+
+```bash
+go test ./internal/auth -v -count=1
+```
+
+```bash
 go test ./internal/validation -v -count=1
+```
+
+```bash
+go test ./internal/config -v -count=1
+```
+
+```bash
+go test ./internal/setup -v -count=1
+```
+
+```bash
 go test ./cmd/opendesk -v -count=1
 ```
 
-Unit tests use the `*_test.go` suffix, standard `TestXxx(t *testing.T)` functions, and table-driven subtests where useful. Current representative tests verify username validation and the `/health` and `/api/v1/health` routes.
+### Running Individual Tests
 
-HTTP tests use `httptest.NewRequest`, `httptest.NewRecorder` and `newRouter().ServeHTTP(...)`; they do not require the Go server or PostgreSQL to be running. Verify status codes, response headers and decoded JSON, not only whether the request returned.
+Use the `-run` option to select a specific test.
 
-Use `t.Fatalf` when a prerequisite fails and further checks cannot run meaningfully; use `t.Errorf` for independent assertions that can continue.
+```bash
+go test ./internal/auth -run "^TestVerifyPasswordKnownHash$" -v -count=1
+```
 
-## 3. PostgreSQL integration tests
+The regular expression anchors ensure that only the named test is selected.
 
-Integration tests connect to a **separate local PostgreSQL test service**, not the `opendesk` development database.
+### Table-Driven Tests
 
-Expected local configuration:
+Table-driven tests are preferred when multiple inputs must be checked against the same behaviour.
 
-| Setting | Test value |
-| --- | --- |
-| Docker Compose service | `postgres-test` |
-| PostgreSQL database | `opendesk_test` |
-| PostgreSQL user | `opendesk_test` |
-| Local database port | `5433` |
-| Connection variable | `TEST_DATABASE_URL` |
-| Test marker | `opendesk.test_environment = 'true'` |
+```go
+func TestIsValidUsername(t *testing.T) {
+    testCases := []struct {
+        name     string
+        username string
+        expected bool
+    }{
+        {
+            name:     "Valid username",
+            username: "testuser",
+            expected: true,
+        },
+        {
+            name:     "Username too short",
+            username: "ab",
+            expected: false,
+        },
+    }
 
-Create `backend/.env.test` from `backend/.env.test.example` and set its connection string using your local test password, matching `POSTGRES_TEST_PASSWORD` in `deploy/development/.env`. These files contain local credentials and must never be committed. In automated environments, supply `TEST_DATABASE_URL` as an environment variable; the test helper should not require `.env.test` when that variable is already supplied.
+    for _, tc := range testCases {
+        t.Run(tc.name, func(t *testing.T) {
+            result := IsValidUsername(tc.username)
 
-From the repository root, start the test service:
+            if result != tc.expected {
+                t.Fatalf(
+                    "Expected %t, got %t",
+                    tc.expected,
+                    result,
+                )
+            }
+        })
+    }
+}
+```
 
-```sh
+### Test Assertions
+
+Use `t.Fatal` or `t.Fatalf` when continuing the test would be unsafe or meaningless.
+
+Use `t.Error` or `t.Errorf` when additional assertions can still be performed.
+
+Use `t.Helper()` inside reusable test helper functions so that failures report the relevant calling location.
+
+Use `errors.Is` and `errors.As` when checking sentinel errors and wrapped errors.
+
+---
+
+## 2. HTTP Handler and Middleware Testing
+
+HTTP handlers and middleware can be tested without starting an HTTP server.
+
+OpenDesk uses the standard library's `net/http/httptest` package for this purpose.
+
+```go
+router := newRouter(nil, "")
+
+request := httptest.NewRequest(
+    http.MethodGet,
+    "/api/v1/health",
+    nil,
+)
+
+recorder := httptest.NewRecorder()
+
+router.ServeHTTP(recorder, request)
+```
+
+Dependencies should be replaced with fake implementations when testing HTTP behaviour independently from business logic.
+
+For example, the installation handler depends on an `Installer` interface rather than a concrete database-backed service.
+
+This allows tests to control the result of an installation request without connecting to PostgreSQL.
+
+HTTP tests should verify:
+
+- HTTP status codes.
+- Response content types.
+- JSON response structures.
+- Error codes and messages.
+- Request validation.
+- Middleware behaviour.
+- Dependency invocation.
+- Correct forwarding of request information.
+- Appropriate cache-control headers.
+- Prevention of sensitive information disclosure.
+
+Installation handler tests additionally cover:
+
+- Unsupported or missing content types.
+- Oversized request bodies.
+- Malformed JSON.
+- Unexpected JSON fields.
+- Multiple JSON objects.
+- Invalid setup tokens.
+- Invalid account information.
+- Previously completed installations.
+- Unexpected service errors.
+- Origin validation.
+- Rate limiting.
+- Disabled installation routes.
+- Unsupported HTTP methods.
+
+---
+
+## 3. Integration Testing
+
+Integration tests verify behaviour that requires real infrastructure.
+
+Unlike unit tests, backend integration tests require a running PostgreSQL test instance.
+
+### Build Tags
+
+Integration test files are identified using the following Go build constraint:
+
+```go
+//go:build integration
+
+package setup_test
+```
+
+The build constraint must appear at the beginning of the file, followed by a blank line.
+
+Database-dependent tests are excluded from ordinary test runs.
+
+To execute unit tests only:
+
+```bash
+go test ./... -count=1
+```
+
+To execute both unit and integration tests:
+
+```bash
+go test -tags=integration ./... -count=1
+```
+
+To execute all tests with verbose output:
+
+```bash
+go test -tags=integration ./... -v -count=1
+```
+
+### Integration Test Organisation
+
+Integration tests are located in the relevant backend packages.
+
+| Location | Responsibility |
+|---|---|
+| `internal/database` | Database queries, constraints, transactions and permissions |
+| `internal/setup/service_integration_test.go` | Installation service behaviour |
+| `internal/setup/token_integration_test.go` | Setup token issuance and replacement |
+| `cmd/opendesk/setup_integration_test.go` | Complete HTTP installation flows |
+| `internal/testutil` | Shared database testing utilities |
+
+New tests that require an external database must use the `integration` build tag.
+
+---
+
+## 4. PostgreSQL Test Environment
+
+OpenDesk uses a dedicated PostgreSQL test instance that is separate from the development database.
+
+### Environment Configuration
+
+| Property | Required Value |
+|---|---|
+| PostgreSQL version | 18 |
+| Container | `opendesk-postgres-test` |
+| Database | `opendesk_test` |
+| Database user | `opendesk_test` |
+| Host | Localhost |
+| Host port | `5433` |
+| Test environment marker | `opendesk.test_environment = true` |
+
+The test database must not contain development or production data.
+
+### Starting the Test Database
+
+From the repository root:
+
+```bash
 docker compose --env-file deploy/development/.env -f deploy/development/compose.yaml up -d postgres-test
 ```
 
-The PostgreSQL test service should initialise its marker from `deploy/development/postgres-test/init.sql`, mounted as a read-only file inside `/docker-entrypoint-initdb.d/`. The official PostgreSQL image runs such scripts **only for a newly initialised database cluster**. If the test container has existing storage, simply restarting it does not rerun the script.
+The `POSTGRES_TEST_PASSWORD` environment variable must be configured in:
 
-To inspect the marker, substitute the actual container name if it differs:
+```text
+deploy/development/.env
+```
 
-```sh
+### Backend Test Environment Variables
+
+From the `backend` directory, copy the example environment file.
+
+Windows Command Prompt:
+
+```cmd
+copy .env.test.example .env.test
+```
+
+Linux or macOS:
+
+```bash
+cp .env.test.example .env.test
+```
+
+Configure the test environment:
+
+```dotenv
+TEST_DATABASE_URL=postgres://opendesk_test:YOUR_TEST_PASSWORD@localhost:5433/opendesk_test?sslmode=disable
+
+GOOSE_DRIVER=postgres
+GOOSE_DBSTRING=postgres://opendesk_test:YOUR_TEST_PASSWORD@localhost:5433/opendesk_test?sslmode=disable
+GOOSE_MIGRATION_DIR=db/migrations
+```
+
+Replace the password with the value configured for the test PostgreSQL container.
+
+Passwords containing reserved URL characters must be URL-encoded.
+
+The `.env.test` file must not be committed to source control.
+
+An existing `TEST_DATABASE_URL` environment variable takes precedence over the value loaded from `.env.test`.
+
+### Applying Test Database Migrations
+
+From the `backend` directory:
+
+```bash
+goose -env .env.test -dir db/migrations status
+```
+
+Confirm that the configuration targets the dedicated test database before applying migrations.
+
+```bash
+goose -env .env.test -dir db/migrations up
+```
+
+### Provisioning Database Roles
+
+The database roles and permissions must be provisioned after migrations have been applied.
+
+On Windows, from `deploy/development`:
+
+```cmd
+provision-db.cmd test
+```
+
+On Linux or macOS, from the repository root:
+
+```bash
+docker exec -i opendesk-postgres-test psql -v ON_ERROR_STOP=1 -U opendesk_test -d opendesk_test < deploy/development/postgres/roles.sql
+```
+
+```bash
+docker exec -i opendesk-postgres-test psql -v ON_ERROR_STOP=1 -U opendesk_test -d opendesk_test < deploy/development/postgres/grants.sql
+```
+
+### Verifying the Test Environment
+
+```bash
 docker exec opendesk-postgres-test psql -U opendesk_test -d opendesk_test -c "SHOW opendesk.test_environment;"
 ```
 
-From `backend/`, run:
+The expected value is:
 
-```sh
-go test ./internal/database -v -count=1
+```text
+true
 ```
 
-The `setupTestDatabase(t)` helper must reject missing credentials, unexpected database names, hosts or ports, and a missing or incorrect database marker. These checks reduce accidental misuse but are not a security boundary. Use a dedicated disposable local instance; do not give the test user access to development or production data.
+The test environment marker is configured automatically by the PostgreSQL initialisation script when the test database is first created.
 
-The representative transaction test creates a table, inserts and reads data **inside a transaction**, rolls the transaction back and verifies that the table does not remain afterward. Register rollback cleanup immediately after starting the transaction, so failures do not leave it open. Database writes performed directly through the pool instead of the transaction are **not** undone by that rollback.
+Initialisation scripts are not automatically reapplied to existing PostgreSQL data directories.
 
-**Fresh-clone acceptance check:** Recreate the disposable test container from clean storage and confirm that the marker is created automatically before running the integration tests. Do not delete the normal development PostgreSQL volume. This check must be completed before claiming fully reproducible test infrastructure.
+---
 
-## 4. Backend coverage
+## 5. Database Test Isolation
 
-From `backend/`:
+OpenDesk supports two database testing strategies.
 
-```sh
-go test ./... -coverprofile=coverage.out
+### Transaction-Based Isolation
+
+Individual database query tests can execute within a transaction that is rolled back when the test finishes.
+
+```go
+tx, err := pool.Begin(ctx)
+
+if err != nil {
+    t.Fatalf("Failed to begin transaction: %v", err)
+}
+
+t.Cleanup(func() {
+    _ = tx.Rollback(context.Background())
+})
+
+queries := db.New(pool).WithTx(tx)
+```
+
+This prevents ordinary test changes from persisting in the shared test database.
+
+All operations that require rollback isolation must use the same transaction.
+
+Operations performed directly through the connection pool are not part of that transaction.
+
+### Isolated Database Testing
+
+Some tests need to verify committed transactions, concurrent requests or complete service operations.
+
+These tests cannot rely exclusively on rolling back an outer transaction.
+
+The shared `SetupIsolatedTestDatabase` helper creates a dedicated database for each test that requests one.
+
+```go
+pool := testutil.SetupIsolatedTestDatabase(
+    t,
+    database.Connect,
+)
+```
+
+The helper:
+
+1. Connects to and validates the dedicated PostgreSQL test environment.
+2. Generates a unique database name prefixed with `opendesk_test_`.
+3. Creates the isolated database.
+4. Configures the test environment marker.
+5. Establishes and verifies a connection to the isolated database.
+6. Applies all pending Goose migrations.
+7. Applies database permissions.
+8. Registers cleanup functions.
+9. Returns the isolated connection pool.
+
+When the test finishes, connections are closed and the temporary database is dropped.
+
+This allows tests to:
+
+- Commit transactions safely.
+- Modify database constraints to simulate failures.
+- Test concurrent database operations.
+- Verify transaction rollback behaviour.
+- Complete installation without affecting other tests.
+- Test restricted database roles.
+- Start from a freshly migrated database.
+
+### Safety Checks
+
+The shared test database helper verifies:
+
+- The configured database is named `opendesk_test`.
+- The configured port is `5433`.
+- The configured host is a permitted local address.
+- The connected database matches the expected database.
+- The database has the OpenDesk test environment marker.
+
+The isolated database helper additionally verifies the generated database name and its environment marker.
+
+These checks reduce the risk of accidental execution against inappropriate databases. They do not replace proper credential isolation or infrastructure access controls.
+
+### Checking for Leftover Databases
+
+After integration tests finish, run:
+
+```bash
+docker exec opendesk-postgres-test psql -U opendesk_test -d opendesk_test -c "SELECT datname FROM pg_database WHERE starts_with(datname, 'opendesk_test_');"
+```
+
+When no isolated tests are running, the expected result is:
+
+```text
+(0 rows)
+```
+
+An interrupted test process may prevent registered cleanup functions from running.
+
+Investigate leftover databases before removing them.
+
+---
+
+## 6. Installation and Authentication Testing
+
+First-run installation is a security-sensitive operation and is covered at multiple levels.
+
+### Password Testing
+
+Password tests verify:
+
+- Successful Argon2id password hashing.
+- Successful password verification.
+- Incorrect password rejection.
+- Unique salts.
+- Known valid password hashes.
+- Malformed password hash rejection.
+- Invalid algorithm and version rejection.
+- Invalid hashing parameter rejection.
+- Numeric overflow handling.
+- Invalid salt and derived-key lengths.
+- Invalid Base64 encoding.
+
+### Setup Token Testing
+
+Setup token tests verify:
+
+- Cryptographically random token generation.
+- Token encoding and expected decoded length.
+- Token hashing.
+- Successful token validation.
+- Expired and invalid token rejection.
+- Replacement of previously issued tokens.
+- Prevention of token issuance after installation.
+- Rollback when token storage fails.
+
+### Installation Service Testing
+
+Installation service integration tests verify:
+
+- Successful installation.
+- Creation of the initial Super Administrator.
+- Password hashing and verification.
+- Correct installation ownership.
+- Setup token invalidation after installation.
+- Invalid or expired setup token rejection.
+- Invalid account information rejection.
+- Prevention of repeat installation.
+- Transaction rollback when installation fails.
+- Concurrent installation attempts.
+- Successful installation using `opendesk_setup`.
+- Rejection of installation using `opendesk_app`.
+
+### HTTP Integration Testing
+
+HTTP integration tests exercise the installation API through the router, middleware, handler, service and PostgreSQL database.
+
+They verify that HTTP responses correspond to the expected persisted database state.
+
+These tests use `httptest` and do not require a separately running backend server.
+
+### Running Installation Integration Tests
+
+```bash
+go test -tags=integration ./internal/setup -v -count=1
+```
+
+```bash
+go test -tags=integration ./cmd/opendesk -run "^TestSetupHTTPIntegration" -v -count=1
+```
+
+---
+
+## 7. Concurrency and Race Detection
+
+Concurrency tests verify behaviour when multiple requests attempt to modify shared application state.
+
+For example, concurrent installation requests must result in exactly one successful installation.
+
+The unsuccessful request must not create an additional administrator or modify the completed installation.
+
+To run the installation concurrency test repeatedly:
+
+```bash
+go test -tags=integration ./internal/setup -run "^TestInstallConcurrency$" -v -count=10
+```
+
+To run the Go race detector:
+
+```bash
+go test -race ./... -count=1
+```
+
+To include integration tests:
+
+```bash
+go test -tags=integration -race ./... -count=1
+```
+
+The race detector requires a supported platform, CGO and a compatible C compiler.
+
+On Windows, the C compiler must also be available through `PATH`.
+
+The race detector identifies Go memory data races. It does not replace database concurrency tests or transaction correctness assertions.
+
+---
+
+## 8. Backend Code Coverage
+
+Generate a unit test coverage report:
+
+```bash
+go test ./... -count=1 -coverprofile=coverage.out
+```
+
+Display coverage by function:
+
+```bash
 go tool cover -func=coverage.out
+```
+
+Open an HTML coverage report:
+
+```bash
 go tool cover -html=coverage.out
 ```
 
-The HTML command opens an interactive coverage report. Coverage is useful for identifying untested code but is not evidence that every important behaviour or edge case has been checked. Ensure generated coverage files are ignored by Git.
+To generate coverage with integration tests included:
 
-If integration tests require `TEST_DATABASE_URL`, configure the dedicated database before running `go test ./...`. Do not silently fall back to the development database.
+```bash
+go test -tags=integration ./... -count=1 -coverprofile=coverage-integration.out
+```
 
-## 5. Frontend component tests
+Coverage is a useful indicator of which code has been exercised, but high coverage alone does not guarantee correctness or security.
 
-From `frontend/`:
+Generated coverage files should not be committed.
 
-```sh
+---
+
+## 9. Frontend Testing
+
+The frontend uses Vitest and React Testing Library for unit and component testing.
+
+From the `frontend` directory:
+
+```bash
 pnpm install
 pnpm test
+```
+
+Run tests in watch mode:
+
+```bash
 pnpm test:watch
+```
+
+Generate a coverage report:
+
+```bash
 pnpm test:coverage
 ```
 
-- `pnpm test` runs Vitest once.
-- `pnpm test:watch` reruns relevant tests as files change.
-- `pnpm test:coverage` produces V8 text and HTML coverage reports.
+### Test Organisation
 
-Place component tests alongside their implementation, using `ComponentName.test.tsx`, such as `src/components/StatusBadge.test.tsx` or `src/app/App.test.tsx`.
+Frontend component tests should use the following naming convention:
 
-React Testing Library encourages querying visible UI via `screen`, using semantic roles where appropriate, and testing behaviour rather than internal React implementation. `getBy*` returns immediately and throws if missing; `queryBy*` is useful for absence checks; `findBy*` waits for asynchronous UI updates.
+```text
+ComponentName.test.tsx
+```
 
-The `App` tests stub `fetch` and wrap the application in a **fresh** `QueryClientProvider` for each test, with retries disabled. The shared setup cleans up rendered components and restores stubbed globals after tests. Current representative tests cover successful, failed and pending health requests.
+Tests should be located close to the components or functionality they verify.
 
-Ensure `coverage/` is ignored by Git. Coverage numbers are meaningful only for files included in the report; high coverage does not guarantee correctness.
+### Testing Guidelines
 
-## 6. Browser and accessibility tests
+Frontend tests should:
 
-Playwright configuration is in `frontend/playwright.config.ts`; browser tests live in `frontend/e2e/*.spec.ts`.
+- Verify user-visible behaviour.
+- Prefer accessible queries such as `getByRole`.
+- Avoid testing unnecessary implementation details.
+- Mock external dependencies where appropriate.
+- Restore mocked globals after testing.
+- Use independent application state for each test.
+- Verify loading, success and error states.
 
-From `frontend/`:
+When testing components that use TanStack Query, create an independent query client for each test and disable unnecessary retries.
 
-```sh
+Generated frontend coverage reports must not be committed.
+
+---
+
+## 10. Browser and Accessibility Testing
+
+Playwright is used for browser-based testing.
+
+Browser tests are located in:
+
+```text
+frontend/e2e/
+```
+
+Playwright configuration is located at:
+
+```text
+frontend/playwright.config.ts
+```
+
+### Installing the Browser
+
+From the `frontend` directory:
+
+```bash
 pnpm exec playwright install chromium
+```
+
+### Running Browser Tests
+
+```bash
 pnpm test:e2e
 ```
 
-Playwright launches Vite on `127.0.0.1:5173` as configured. If `reuseExistingServer` is `false`, stop any manually running Vite instance on that port before testing.
+Playwright starts the configured frontend development server automatically.
 
-The smoke tests verify the homepage heading and navigation to `/login`. Current tests intercept `/api/v1/health` with `page.route()` so the Go backend is not required. Always `await` Playwright navigation and click operations. Prefer accessible locators such as `getByRole('heading', ...)` or `getByRole('link', ...)`; use `getByText()` for ordinary paragraph content.
+Ensure that the configured development port is available before running tests.
 
-Accessibility tests use `AxeBuilder` from `@axe-core/playwright` and assert that the `violations` array is empty. Wait for the desired page state before running a scan. The initial homepage scan caught missing `<main>` landmarks; those were fixed with semantic HTML.
+Existing browser tests can mock backend API responses using Playwright's request interception.
 
-A passing axe scan means no violations were detected by the rules exercised for that page and state. It does **not** replace keyboard navigation, manual checks or screen-reader testing. Keep `playwright-report/` and `test-results/` out of version control.
+Tests that mock API responses verify frontend behaviour independently from backend availability. They do not verify the complete deployed application stack.
 
-## 7. Performance smoke tests
+### Accessibility Testing
 
-Install Grafana k6 separately. The test script is `tests/performance/health.js` at the repository root. Start the Go backend on port `8080`, then run from the repository root:
+OpenDesk uses axe-core within Playwright tests to detect common accessibility violations.
 
-```sh
+Accessibility tests should verify representative pages and application states.
+
+Automated accessibility testing does not replace manual testing of:
+
+- Keyboard navigation.
+- Focus management.
+- Screen reader behaviour.
+- Colour contrast in different application states.
+- Form usability.
+- Responsive layouts.
+
+Generated Playwright reports and test results should not be committed.
+
+---
+
+## 11. Performance Testing
+
+OpenDesk uses k6 for performance testing.
+
+Performance test scripts are located in:
+
+```text
+tests/performance/
+```
+
+Start the backend before running performance tests.
+
+From the repository root:
+
+```bash
 k6 run tests/performance/health.js
 ```
 
-The initial scenario uses one virtual user and five iterations against the local `/api/v1/health` endpoint. It verifies HTTP 200 responses and checks thresholds for request failures, passed checks and the 95th-percentile response time.
+The initial health endpoint performance test provides a basic performance baseline.
 
-Threshold failures cause a nonzero process exit code. The current 500 ms limit is an illustrative smoke-test threshold, **not** a validated service-level objective. Five local requests cannot establish production capacity, throughput or meaningful latency distributions. An unreachable server may show zero request duration; use the failure-rate and check metrics to detect it.
+It is not intended to establish production capacity or demonstrate compliance with a production service-level objective.
 
-Run performance tests only against environments you control and are authorised to test.
+Performance testing must only be performed against environments where testing has been authorised.
 
-## 8. Before submitting a pull request
+---
 
-Verify, as applicable:
+## 12. Static Analysis and Formatting
 
-```sh
-# backend/ (requires test database for integration tests)
-go test ./... -count=1
+From the `backend` directory:
+
+```bash
+go fmt ./...
 go vet ./...
-
-# frontend/
-pnpm test
-pnpm test:coverage
-pnpm test:e2e
-pnpm lint
-pnpm build
-
-# repository root, with Go backend running
-k6 run tests/performance/health.js
+go vet -tags=integration ./...
 ```
 
-Review the test output, ensure no generated reports or secrets are staged, and confirm the test database can be created from a fresh container without manual database commands. The test infrastructure is intended to grow alongside new application features.
+To check for files that require formatting:
 
-## 9. Troubleshooting
+```bash
+gofmt -l .
+```
 
-| Problem | What to check |
-| --- | --- |
-| `TEST_DATABASE_URL must be configured` | Confirm `backend/.env.test` exists or the variable is supplied by the test process. Go does not automatically load `.env.test`. |
-| Database connection refused | Verify Docker is running and the test service exposes local port `5433`. |
-| Test marker missing | Check the init script mount, then recreate **only the disposable test instance** with fresh storage. |
-| Vitest reports no tests | Check for files named `*.test.tsx`, `*.test.ts` or `*.spec.ts(x)`. |
-| Vitest tests affect one another | Use a fresh QueryClient per test, clean up React renders and restore mocked globals. |
-| Playwright cannot bind port `5173` | Stop another Vite process or review `reuseExistingServer`. |
-| Playwright cannot locate paragraph by role/name | Paragraph text is not normally an accessible name; use `getByText()` for that assertion. |
-| axe flags missing landmarks | Ensure the page's primary content is contained in a semantic `<main>` element. |
-| k6 reports `ECONNREFUSED` | Start the Go backend on `127.0.0.1:8080`. |
+An empty result indicates that all inspected Go files are correctly formatted.
+
+Verify module dependencies:
+
+```bash
+go mod tidy
+go mod verify
+```
+
+Check for whitespace errors before committing:
+
+```bash
+git diff --check
+```
+
+---
+
+## 13. Editor Configuration
+
+Integration test files may appear inactive in editors because they are excluded by default from the Go build configuration.
+
+For Zed, the Go language server can be configured to recognise integration tests through the project's `.zed/settings.json` file:
+
+```json
+{
+  "lsp": {
+    "gopls": {
+      "initialization_options": {
+        "buildFlags": ["-tags=integration"]
+      }
+    }
+  }
+}
+```
+
+This affects editor analysis and does not change the build tags used by terminal commands or CI.
+
+---
+
+## 14. Continuous Integration
+
+GitHub Actions automatically executes the project's configured testing and quality checks.
+
+Backend unit tests and PostgreSQL integration tests are executed in separate CI jobs.
+
+The PostgreSQL integration job uses a disposable database and executes integration-tagged tests.
+
+See [Continuous Integration](ci.md) for further information.
+
+---
+
+## 15. Pre-Pull Request Checklist
+
+Before submitting a pull request, run the relevant checks.
+
+### Backend
+
+- [ ] Go files are formatted.
+- [ ] Unit tests pass.
+- [ ] Integration tests pass where applicable.
+- [ ] Static analysis passes with and without integration tags.
+- [ ] Generated SQLC code is up to date.
+- [ ] Temporary test databases have been cleaned up.
+- [ ] No credentials or sensitive information have been committed.
+
+### Frontend
+
+- [ ] Unit and component tests pass.
+- [ ] Browser tests pass.
+- [ ] Accessibility checks pass.
+- [ ] Linting passes.
+- [ ] The production build succeeds.
+
+### General
+
+- [ ] New functionality has appropriate automated tests.
+- [ ] Existing tests have not been removed merely to avoid failures.
+- [ ] Documentation reflects implementation changes.
+- [ ] GitHub Actions checks pass.
+
+---
+
+## 16. Troubleshooting
+
+| Problem | Possible Solution |
+|---|---|
+| `TEST_DATABASE_URL` is not configured | Create and configure `backend/.env.test` |
+| PostgreSQL connection refused | Verify that the test container is running and port `5433` is available |
+| Invalid test environment marker | Verify PostgreSQL test initialisation |
+| Missing database relations | Apply all pending Goose migrations |
+| PostgreSQL permission denied | Verify database roles and reapply the appropriate grants |
+| Temporary databases remain | Check whether a test process was interrupted or a connection remains open |
+| Integration tests are not discovered | Run Go tests with `-tags=integration` |
+| Editor reports no packages for a test file | Configure the Go language server's build flags |
+| Race detector requires CGO | Enable CGO and install a compatible C compiler |
+| Frontend tests are not discovered | Verify Vitest configuration and test naming |
+| Playwright cannot start | Check whether its configured server port is already occupied |
+| Accessibility tests fail | Review the reported violation and correct the underlying issue |
+| k6 connection refused | Start the backend server before running the test |
+
+---
+
+## Related Documentation
+
+- [Getting Started](getting-started.md)
+- [Continuous Integration](ci.md)

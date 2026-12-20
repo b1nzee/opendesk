@@ -25,30 +25,58 @@
   <a href="#planned-features">Features</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="#roadmap">Roadmap</a> ·
+  <a href="#development">Development</a> ·
   <a href="#contributing">Contributing</a>
 </p>
 
 ## Overview
-OpenDesk is a support ticket system intended to be self-hosted by small businesses where customers can open support tickets in various departments and support agents can respond to them. OpenDesk aims to provide an accessible and cost-effective support ticket solution for small businesses without the expense of commercial alternatives.
+
+OpenDesk is a free, open-source, self-hosted support ticket system intended for small businesses.
+
+Customers will be able to open support tickets across different departments, communicate with support agents and manage their support requests through an accessible web interface.
+
+OpenDesk aims to provide an accessible, secure and cost-effective support ticket solution without the ongoing expense of commercial alternatives.
 
 ## Project Status
 
 > [!IMPORTANT]
 > OpenDesk is currently in **pre-alpha development** and is not yet ready for production use.
 
-Development is underway, with the initial project architecture, development environment, database schema and automated testing infrastructure established.
+The initial project architecture, development environment, database schema and automated testing infrastructure have been established.
 
-Core functionality, including authentication, ticket management and the administrative interface, is still under development.
+Development is currently focused on identity management, authentication, access control and first-run installation.
+
+### Implemented Foundations
+
+- Go backend with versioned HTTP API routes.
+- React and TypeScript frontend.
+- PostgreSQL database schema and migrations.
+- Type-safe database access using SQLC.
+- User account validation.
+- Argon2id password hashing and verification.
+- Initial database roles and permission enforcement.
+- Restricted application and installation database connections.
+- Cryptographically generated, expiring setup tokens.
+- Transactional first-run installation API.
+- Protection against repeated and concurrent installation.
+- Installation request validation, origin checking and rate limiting.
+- Automated unit and integration testing.
+- Isolated PostgreSQL test databases.
+- GitHub Actions continuous integration.
+
+Core functionality, including user authentication, ticket management and the administrative interface, remains under development.
 
 ## Planned Features
 
-| Category | Planned functionality |
+| Category | Planned Functionality |
 |---|---|
-| Ticket Management | Ticket creation, escalation and assignment |
+| Ticket Management | Ticket creation, escalation, assignment, prioritisation and status management |
 | User Management | User profiles, data exports and account management |
+| Authentication | Account registration, login, password recovery and session management |
 | Security | Two-factor authentication and role-based access control |
-| Administration | Custom roles and department management |
+| Administration | Custom roles, user administration and department management |
 | Communication | Email notifications and custom email templates |
+| Analytics | Support performance and ticket activity reporting |
 | Customisation | Custom branding and accessibility features |
 | Maintenance | Database backup and recovery |
 
@@ -57,22 +85,38 @@ Core functionality, including authentication, ticket management and the administ
 > The initial release scope is defined in the [MVP documentation](docs/mvp-scope.md).
 
 ## Project Objectives
+
 The primary objectives behind this project are:
 
 - Provide a free support ticket system to small businesses.
-- Follow established secure development practices and maintain the software through regular updates.
-- Ensure the software contains accessibility features for users with disabilities.
+- Reduce reliance on expensive commercial support ticket solutions.
+- Follow established secure development practices.
+- Maintain the software through regular updates.
+- Provide an accessible experience for users with disabilities.
+- Support self-hosted deployments.
+- Maintain a testable and maintainable codebase.
+- Encourage community contributions and transparent development.
 
 ## Documentation
 
+### Project Documentation
+
 | Document | Description |
 |---|---|
-| [Project Objectives](docs/objectives.md) | Project purpose, goals and success criteria. |
-| [Functional Requirements](docs/functional-requirements.md) | Planned system functionality. |
-| [Non-Functional Requirements](docs/non-functional-requirements.md) | Security, performance and quality requirements. |
-| [Roles and Permissions](docs/roles-and-permissions.md) | Access control and permission model. |
-| [MVP Scope](docs/mvp-scope.md) | Initial release requirements and priorities. |
-| [Open-Source Licensing](docs/licensing.md) | Licensing decisions and obligations. |
+| [Project Objectives](docs/objectives.md) | Project purpose, goals and success criteria |
+| [Functional Requirements](docs/functional-requirements.md) | Planned system functionality |
+| [Non-Functional Requirements](docs/non-functional-requirements.md) | Security, performance and quality requirements |
+| [Roles and Permissions](docs/roles-and-permissions.md) | Access control and permission model |
+| [MVP Scope](docs/mvp-scope.md) | Initial release requirements and priorities |
+| [Open-Source Licensing](docs/licensing.md) | Licensing decisions and obligations |
+
+### Developer Documentation
+
+| Document | Description |
+|---|---|
+| [Getting Started](docs/development/getting-started.md) | Local development environment and application configuration |
+| [Automated Testing](docs/development/testing.md) | Unit, integration, browser, accessibility and performance testing |
+| [Continuous Integration](docs/development/ci.md) | GitHub Actions workflows and automated quality checks |
 
 ## Roadmap
 
@@ -80,8 +124,22 @@ The primary objectives behind this project are:
 - [x] Initial development environment setup
 - [x] Backend and frontend project foundations
 - [x] Initial database schema and migrations
+- [x] Automated testing infrastructure
+- [x] Initial continuous integration pipeline
 - [ ] System and UI design
 - [ ] Authentication and initial setup
+  - [x] Account input validation
+  - [x] Password hashing and verification
+  - [x] Setup token generation and validation
+  - [x] Setup token issuance command
+  - [x] First-run installation service
+  - [x] First-run installation HTTP API
+  - [ ] Installation user interface
+  - [ ] User registration
+  - [ ] User authentication
+  - [ ] Session management
+  - [ ] Password recovery
+  - [ ] Two-factor authentication
 - [ ] Core ticket management
 - [ ] Administrative features
 - [ ] MVP testing and quality assurance
@@ -90,58 +148,253 @@ The primary objectives behind this project are:
 Progress is tracked through [GitHub Issues](https://github.com/b1nzee/opendesk/issues) and the project's development milestones.
 
 ## Installation
-OpenDesk is not yet available for installation. Installation and configuration instructions will be provided once the initial release is available.
+
+OpenDesk is not yet available as a supported production release.
+
+A first-run installation API is available within the development environment and supports the creation of the initial Super Administrator account using a temporary setup token.
+
+The complete user-facing installation experience remains under development.
+
+Production installation and deployment instructions will be provided when the project reaches an appropriate release milestone.
 
 ## Development
 
-OpenDesk is under active development. The repository contains the backend, frontend, database migrations, and local development infrastructure.
+OpenDesk is under active development. The repository contains the backend, frontend, database migrations, automated tests and local development infrastructure.
 
 ### Technology Stack
 
 | Component | Technology |
 |---|---|
 | Backend | Go |
-| Frontend | Next.js and TypeScript |
+| HTTP routing | Chi |
+| Frontend | React, TypeScript and Vite |
 | Database | PostgreSQL 18 |
+| Database connectivity | pgx |
 | Database migrations | Goose |
-| SQL code generation | sqlc |
+| SQL code generation | SQLC |
+| Password hashing | Argon2id |
 | Local infrastructure | Docker Compose |
 | Email testing | Mailpit |
+| Backend testing | Go testing and httptest |
+| Frontend testing | Vitest and React Testing Library |
+| Browser testing | Playwright |
+| Accessibility testing | axe-core |
+| Performance testing | k6 |
 | Continuous integration | GitHub Actions |
+
+### Repository Structure
+
+```text
+opendesk/
+├── .github/                  GitHub workflows and configuration
+├── backend/                  Go backend application
+│   ├── cmd/                  Application entry points
+│   ├── db/                   Database migrations and queries
+│   └── internal/             Internal application packages
+├── deploy/                   Deployment and development infrastructure
+├── docs/                     Project and developer documentation
+├── frontend/                 React frontend application
+└── tests/                    Additional testing resources
+```
 
 ### Local Development
 
-The development environment is configured in `deploy/development/`.
+For detailed configuration instructions, see the [Getting Started guide](docs/development/getting-started.md).
+
+The development environment uses separate PostgreSQL instances for normal development and automated integration testing.
 
 Database setup requires:
 
-1. Starting the PostgreSQL containers.
-2. Applying Goose migrations.
-3. Running the database provisioning script to configure restricted database roles and permissions.
+1. Configuring local environment variables.
+2. Starting the PostgreSQL containers.
+3. Applying Goose database migrations.
+4. Provisioning restricted PostgreSQL roles and permissions.
+5. Configuring application and installation database credentials.
 
-Database provisioning on Windows:
+Start the development infrastructure from the repository root:
+
+```bash
+docker compose --env-file deploy/development/.env -f deploy/development/compose.yaml up -d
+```
+
+Apply database migrations from the `backend` directory:
+
+```bash
+goose up
+```
+
+Provision the development database on Windows from `deploy/development`:
 
 ```cmd
-cd deploy\development
 provision-db.cmd development
 ```
 
-The provisioning script must be executed after the database migrations have been applied.
+The database provisioning script must be executed after migrations have been applied.
 
-### Testing
+### Starting the Backend
 
-Run the backend test suite from the `backend` directory:
+From the `backend` directory:
 
 ```bash
-go test ./...
+go mod download
+go run ./cmd/opendesk
 ```
 
-PostgreSQL integration tests require the dedicated test database to be running and correctly initialised.
+The backend is available at:
+
+```text
+http://localhost:8080
+```
+
+The health endpoint is available at:
+
+```text
+http://localhost:8080/api/v1/health
+```
+
+On a newly configured instance, the first-run installation API requires the appropriate setup database credentials and application origin configuration.
+
+### Generating a Setup Token
+
+From the `backend` directory:
+
+```bash
+go run ./cmd/opendesk setup-token
+```
+
+The setup token authorises the creation of the initial Super Administrator account.
+
+Setup tokens are temporary, single-use credentials and must be kept private.
+
+Generating another token invalidates the previous token.
+
+After successful installation, restart the backend so that the installation API and privileged setup database connection are no longer enabled.
+
+See the [Getting Started guide](docs/development/getting-started.md) for detailed first-run installation instructions.
+
+### Starting the Frontend
+
+From the `frontend` directory:
+
+```bash
+pnpm install
+pnpm dev
+```
+
+The frontend development server is available at:
+
+```text
+http://localhost:5173
+```
 
 > [!NOTE]
-> The development environment is intended for contributors. OpenDesk is not yet ready for production deployment.
+> The local development environment is intended for contributors.
+> OpenDesk is not yet ready for production deployment.
+
+## Testing
+
+OpenDesk uses multiple layers of automated testing to verify application functionality, database behaviour, security-sensitive operations and frontend accessibility.
+
+### Backend Unit Tests
+
+From the `backend` directory:
+
+```bash
+go test ./... -count=1
+```
+
+Unit tests do not require a running PostgreSQL database.
+
+### Backend Integration Tests
+
+Start and configure the dedicated PostgreSQL test environment before executing integration tests.
+
+```bash
+go test -tags=integration ./... -count=1
+```
+
+Database-dependent tests use the `integration` build tag.
+
+Integration tests verify database queries, permissions, transactions, installation services and complete backend HTTP request flows.
+
+Tests that require committed database changes use temporary isolated PostgreSQL databases.
+
+### Race Detection
+
+On supported systems with CGO and a compatible C compiler:
+
+```bash
+go test -tags=integration -race ./... -count=1
+```
+
+### Static Analysis
+
+```bash
+go vet ./...
+go vet -tags=integration ./...
+```
+
+### Frontend Tests
+
+From the `frontend` directory:
+
+```bash
+pnpm test
+```
+
+### Browser and Accessibility Tests
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+For detailed testing instructions, see the [Automated Testing guide](docs/development/testing.md).
+
+## Continuous Integration
+
+OpenDesk uses GitHub Actions to automatically verify code quality and application behaviour.
+
+The continuous integration pipeline includes:
+
+- Backend formatting and static analysis.
+- Backend dependency verification and vulnerability scanning.
+- Backend unit testing and coverage.
+- Frontend linting and type checking.
+- Frontend component testing and coverage.
+- Backend and frontend compilation.
+- PostgreSQL integration testing.
+- Browser and accessibility testing.
+
+CI integration tests use a dedicated disposable PostgreSQL environment.
+
+See the [Continuous Integration guide](docs/development/ci.md) for further information.
+
+## Security
+
+OpenDesk aims to follow established secure development practices throughout its development.
+
+Current security foundations include:
+
+- Argon2id password hashing.
+- Cryptographically secure setup token generation.
+- Hashed setup token storage.
+- Expiring and single-use setup credentials.
+- Restricted PostgreSQL roles.
+- Database-level permission enforcement.
+- Transactional installation operations.
+- Origin validation for installation requests.
+- Installation request rate limiting.
+- Request size restrictions.
+- Appropriate handling of internal errors.
+- Automated security-related regression testing.
+
+These measures form part of the project's developing security architecture and do not represent a completed security audit.
+
+OpenDesk should not be used to process production data until it reaches an appropriate release milestone.
 
 ## Contributing
+
 Contributions, feedback and suggestions are welcome!
 
 There are several ways to contribute to OpenDesk:
@@ -149,21 +402,36 @@ There are several ways to contribute to OpenDesk:
 - Suggest new features or improvements.
 - Report bugs and unexpected behaviour.
 - Identify improvements to the project documentation.
-- Participate in discussions regarding the project's design and development.
+- Participate in discussions regarding project design and development.
+- Improve automated test coverage.
+- Identify accessibility improvements.
 - Submit pull requests for proposed changes.
 
-Please use [GitHub Issues](https://github.com/b1nzee/opendesk/issues) to report bugs or suggest improvements. For significant changes, please open an issue for discussion before submitting a pull request. 
+Please use [GitHub Issues](https://github.com/b1nzee/opendesk/issues) to report bugs or suggest improvements.
 
-As OpenDesk is currently in its early stages, formal contribution guidelines will be introduced as the project progresses. 
+For significant changes, please open an issue for discussion before submitting a pull request.
 
-All contributions must comply with the project's AGPL-3.0-or-later license. 
+Contributors should:
+
+1. Review the relevant project documentation.
+2. Create an appropriately scoped development branch.
+3. Implement changes and associated tests.
+4. Run the relevant automated checks.
+5. Update documentation where necessary.
+6. Submit a pull request describing the changes.
+
+As OpenDesk is currently in its early stages, formal contribution guidelines will be introduced as the project progresses.
+
+All contributions must comply with the project's AGPL-3.0-or-later license.
 
 ## License
+
 OpenDesk is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later).
 
 See the [LICENSE](LICENSE), [COPYRIGHT](COPYRIGHT) and [licensing documentation](docs/licensing.md) for more information.
 
 ## AI Usage
+
 OpenDesk uses AI-assisted planning, documentation, technical research and development guidance.
 
 For further information, see our [AI Usage Disclosure](AI-DISCLOSURE.md).

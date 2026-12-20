@@ -1,86 +1,121 @@
-# OpenDesk — Development Setup Guide
+# OpenDesk — Getting Started
 
-This guide explains how to configure and run OpenDesk locally for development.
+## Overview
 
-OpenDesk uses a Go backend, React frontend and PostgreSQL database. Docker Compose provides local infrastructure services, while the application processes run directly on the developer's computer.
+This guide explains how to configure and run OpenDesk in a local development environment.
+
+OpenDesk currently consists of:
+
+- A Go backend.
+- A React and TypeScript frontend.
+- A PostgreSQL database.
+- Goose database migrations.
+- SQLC-generated database access code.
+- Docker Compose development infrastructure.
+- Mailpit for local email testing.
+
+During development, PostgreSQL and Mailpit run inside Docker containers while the backend and frontend run locally.
+
+OpenDesk is currently under active development and is not ready for production deployment.
+
+---
 
 ## 1. Prerequisites
 
-Install the following tools before starting.
+Install the following development tools before configuring the project.
 
-| Tool | Tested version | Purpose |
+| Tool | Previously Tested Development Version | Purpose |
 |---|---|---|
 | Go | 1.27.5 | Backend development |
-| Node.js | 26.15.0 | Frontend runtime and tooling |
-| pnpm | 12.29.0 | Frontend dependency management |
-| Docker Engine | 29.10.2 | Container runtime |
-| Docker Compose | 5.8.1 | Local infrastructure |
+| Node.js | 26.15.0 | Frontend development |
+| pnpm | 12.29.0 | Frontend package management |
+| Docker | 29.10.2 | Development containers |
+| Docker Compose | 5.8.1 | Development infrastructure |
 | Goose | 3.30.2 | Database migrations |
-| sqlc | 1.31.1 | Type-safe SQL code generation |
-| Air | 1.67.7 | Go backend live reloading |
+| SQLC | 1.31.1 | Generated database access code |
+| Air | 1.67.7 | Optional backend hot reloading |
 
-These are tested development versions, not guaranteed minimum requirements.
+The repository's dependency definitions and CI configuration should be consulted when selecting compatible versions.
 
-Windows developers should use Docker Desktop with WSL 2 and Linux containers. Linux and macOS developers may use a compatible Docker Engine and Compose installation.
+Git must also be installed.
 
-## 2. Clone the repository
+Windows developers using Docker Desktop should ensure that Docker is configured to run Linux containers.
+
+### Checking Installed Tools
+
+```bash
+git --version
+go version
+node --version
+pnpm --version
+docker --version
+docker compose version
+goose -version
+sqlc version
+air -v
+```
+
+Air is optional and is not required to build or run the backend.
+
+---
+
+## 2. Clone the Repository
 
 ```bash
 git clone https://github.com/b1nzee/opendesk.git
 cd opendesk
 ```
 
-The repository contains separate backend, frontend and development infrastructure directories.
+The repository root contains the backend, frontend, documentation and development infrastructure.
 
-## 3. Configure environment variables
+```text
+opendesk/
+├── .github/
+├── backend/
+├── deploy/
+├── docs/
+├── frontend/
+└── tests/
+```
 
-OpenDesk uses local environment files to store development configuration.
+---
 
-Copy the example environment files.
+## 3. Configure Development Infrastructure
 
-On Windows Command Prompt:
+The development infrastructure configuration is located in:
+
+```text
+deploy/development/
+```
+
+Create a local environment file from the supplied example.
+
+### Windows Command Prompt
 
 ```cmd
 copy deploy\development\.env.example deploy\development\.env
-copy backend\.env.example backend\.env
 ```
 
-On Linux or macOS:
+### Linux or macOS
 
 ```bash
 cp deploy/development/.env.example deploy/development/.env
-cp backend/.env.example backend/.env
 ```
 
-### Infrastructure environment
-
-Edit `deploy/development/.env` and set a development-only PostgreSQL password.
+Configure the database passwords.
 
 ```dotenv
-POSTGRES_PASSWORD=your-local-password
+POSTGRES_PASSWORD=REPLACE_WITH_DEVELOPMENT_PASSWORD
+POSTGRES_TEST_PASSWORD=REPLACE_WITH_TEST_PASSWORD
 ```
 
-### Backend environment
+Use separate passwords for the development and test databases.
 
-Edit `backend/.env` and configure the database connection:
+Do not commit the generated `.env` file.
 
-```dotenv
-DATABASE_URL=postgres://opendesk:your-local-password@localhost:5432/opendesk?sslmode=disable
+---
 
-GOOSE_DRIVER=postgres
-GOOSE_DBSTRING=postgres://opendesk:your-local-password@localhost:5432/opendesk?sslmode=disable
-GOOSE_MIGRATION_DIR=db/migrations
-```
-
-The password must match the password configured for PostgreSQL in the infrastructure environment file.
-
-URL-encode reserved characters in connection string passwords.
-
-**Never commit real `.env` files or credentials.**
-
-The `sslmode=disable` setting is intended for the local-only development database.
-
-## 4. Start development infrastructure
+## 4. Start Development Infrastructure
 
 From the repository root:
 
@@ -88,246 +123,785 @@ From the repository root:
 docker compose --env-file deploy/development/.env -f deploy/development/compose.yaml up -d
 ```
 
-Check container status:
+Verify that the containers are running:
 
 ```bash
 docker compose --env-file deploy/development/.env -f deploy/development/compose.yaml ps
 ```
 
-The development environment provides:
+### Development Services
 
-| Service | Local address |
-|---|---|
-| PostgreSQL | `127.0.0.1:5432` |
-| Mailpit web interface | `http://localhost:8025` |
-| Mailpit SMTP | `127.0.0.1:1025` |
+| Service | Address | Purpose |
+|---|---|---|
+| PostgreSQL | `127.0.0.1:5432` | Development database |
+| PostgreSQL Test | `127.0.0.1:5433` | Automated integration testing |
+| Mailpit Web Interface | `http://localhost:8025` | View captured development emails |
+| Mailpit SMTP | `127.0.0.1:1025` | Local email delivery testing |
 
-The PostgreSQL database uses a named Docker volume to preserve data between container restarts.
+The development PostgreSQL database uses a persistent Docker volume.
 
-To stop the services:
+Stopping the containers does not normally remove stored development data.
+
+### Stopping Infrastructure
 
 ```bash
 docker compose --env-file deploy/development/.env -f deploy/development/compose.yaml down
 ```
 
-Do not add `-v` unless you intentionally want to delete the database volume and its data.
+Do not use `down -v` unless you intentionally want to remove the associated persistent volumes.
 
-## 5. Start the backend
+---
 
-Navigate to the backend directory:
+## 5. Database Roles
+
+OpenDesk separates database privileges between normal application operations and first-run installation.
+
+| Database Role | Responsibility |
+|---|---|
+| `opendesk` | Local database administration and migrations |
+| `opendesk_app` | Normal runtime application operations |
+| `opendesk_setup` | Privileged first-run installation operations |
+
+The application must not connect using the administrative database account during normal execution.
+
+The setup database role is required only while the instance is uninstalled or when performing authorised setup operations.
+
+Database role definitions are maintained in:
+
+```text
+deploy/development/postgres/roles.sql
+```
+
+Database permissions are maintained in:
+
+```text
+deploy/development/postgres/grants.sql
+```
+
+The application and setup connections must target the same PostgreSQL database.
+
+---
+
+## 6. Configure the Backend Environment
+
+From the `backend` directory, create the local environment file.
+
+### Windows Command Prompt
+
+```cmd
+copy .env.example .env
+```
+
+### Linux or macOS
 
 ```bash
-cd backend
+cp .env.example .env
 ```
 
-Download Go dependencies:
+Configure the environment variables.
 
-```bash
-go mod download
+```dotenv
+DATABASE_URL=postgres://opendesk_app:REPLACE_WITH_APP_PASSWORD@localhost:5432/opendesk?sslmode=disable
+
+SETUP_DATABASE_URL=postgres://opendesk_setup:REPLACE_WITH_SETUP_PASSWORD@localhost:5432/opendesk?sslmode=disable
+
+APP_ORIGIN=http://localhost:5173
+
+GOOSE_DRIVER=postgres
+GOOSE_DBSTRING=postgres://opendesk:REPLACE_WITH_DEVELOPMENT_PASSWORD@localhost:5432/opendesk?sslmode=disable
+GOOSE_MIGRATION_DIR=db/migrations
 ```
 
-Run the backend directly:
+### Environment Variables
 
-```bash
-go run ./cmd/opendesk
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Restricted normal application database connection |
+| `SETUP_DATABASE_URL` | Restricted installation database connection |
+| `APP_ORIGIN` | Permitted browser origin for installation requests |
+| `GOOSE_DRIVER` | Database migration driver |
+| `GOOSE_DBSTRING` | Database administration connection used by Goose |
+| `GOOSE_MIGRATION_DIR` | Database migration directory |
+
+Use separate credentials for the application, setup and administrative database roles.
+
+Passwords containing reserved URL characters must be URL-encoded.
+
+Never commit the local backend `.env` file.
+
+The example uses `sslmode=disable` for local development only. Production database connections must use an appropriate secure configuration.
+
+### Application Origin
+
+The application origin must match the browser origin used to submit installation requests.
+
+For the Vite development server:
+
+```dotenv
+APP_ORIGIN=http://localhost:5173
 ```
 
-Alternatively, install Air for automatic rebuilding:
+For direct local backend testing:
 
-```bash
-go install github.com/air-verse/air@v1.67.7
+```dotenv
+APP_ORIGIN=http://localhost:8080
 ```
 
-Run:
+An origin consists of a scheme, hostname and optional port.
 
-```bash
-air
+Valid examples:
+
+```text
+http://localhost:5173
+http://127.0.0.1:8080
+https://support.example.com
 ```
 
-Air monitors Go source files, rebuilds the application and restarts it when changes are detected.
+Invalid examples:
 
-The backend listens on:
-
-`http://localhost:8080`
-
-Verify the health endpoint:
-
-`http://localhost:8080/api/v1/health`
-
-Expected response:
-
-```json
-{"status":"ok"}
+```text
+https://support.example.com/
+https://support.example.com/setup
+https://support.example.com?example=true
+https://support.example.com#setup
 ```
 
-The backend requires an accessible PostgreSQL database during startup.
+The configured origin must not contain:
 
-## 6. Start the frontend
+- A trailing slash or path.
+- Query parameters.
+- Credentials.
+- A fragment.
 
-Open a separate terminal.
+The origin must use HTTP or HTTPS.
 
-From the repository root:
+Use the exact browser-serialised origin, including the correct hostname and port.
 
-```bash
-cd frontend
-pnpm install
-pnpm dev
-```
+---
 
-Vite will display the local development URL, typically:
+## 7. Apply Database Migrations
 
-`http://localhost:5173`
+OpenDesk uses Goose to manage database schema changes.
 
-The Vite development server forwards requests beginning with `/api/v1` to the Go backend at `127.0.0.1:8080`.
+### Installing Goose
 
-To verify the proxy, visit:
-
-`http://localhost:5173/api/v1/health`
-
-The frontend homepage also displays the backend connection status using TanStack Query.
-
-Vite provides automatic frontend updates during development.
-
-## 7. Database migrations with Goose
-
-Install Goose:
+If Goose is not installed:
 
 ```bash
 go install github.com/pressly/goose/v3/cmd/goose@v3.30.2
 ```
 
-From `backend/`, Goose reads its configuration from the environment file and migrations from `db/migrations`.
+Ensure the Go binary installation directory is available through `PATH`.
 
-Create a migration:
+### Applying Migrations
 
-```bash
-goose create migration_name sql
-```
-
-After reviewing the generated migration SQL, apply pending migrations:
-
-```bash
-goose up
-```
-
-Inspect migration status:
+From the `backend` directory:
 
 ```bash
 goose status
 ```
 
-Roll back the latest migration when appropriate:
+Confirm that Goose targets the intended development database.
+
+Apply all pending migrations:
 
 ```bash
-goose down
+goose up
 ```
 
-**Note:** The initial development environment may contain no application migration files until the database schema is introduced. Goose may report `no migration files found` in that state.
+Verify the resulting migration state:
 
-Review migration SQL before applying or reversing schema changes. Rollbacks may destroy data.
+```bash
+goose status
+```
 
-## 8. Generate database code with sqlc
+Migrations are located in:
 
-Install sqlc:
+```text
+backend/db/migrations/
+```
+
+Database migrations must be applied before starting the backend.
+
+### Creating a Migration
+
+```bash
+goose create descriptive_migration_name sql
+```
+
+New migration files should contain the appropriate Goose migration annotations.
+
+```sql
+-- +goose Up
+
+-- Apply schema changes.
+
+-- +goose Down
+
+-- Reverse schema changes.
+```
+
+Migration rollback operations should be reviewed before execution.
+
+Do not modify migrations that have already been shared and applied unless there is a deliberate, coordinated reason to do so.
+
+---
+
+## 8. Provision Database Permissions
+
+After applying database migrations, provision the restricted database roles and their permissions.
+
+### Windows
+
+From the repository root:
+
+```cmd
+cd deploy\development
+provision-db.cmd development
+```
+
+### Linux or macOS
+
+From the repository root:
+
+```bash
+docker exec -i opendesk-postgres psql -v ON_ERROR_STOP=1 -U opendesk -d opendesk < deploy/development/postgres/roles.sql
+```
+
+```bash
+docker exec -i opendesk-postgres psql -v ON_ERROR_STOP=1 -U opendesk -d opendesk < deploy/development/postgres/grants.sql
+```
+
+Reapply database grants whenever the permission definitions or relevant database objects change.
+
+### Setting Database Role Passwords
+
+Connect to PostgreSQL as the local database administrator:
+
+```bash
+docker exec -it opendesk-postgres psql -U opendesk -d opendesk
+```
+
+Set the application role password:
+
+```sql
+\password opendesk_app
+```
+
+Set the setup role password:
+
+```sql
+\password opendesk_setup
+```
+
+Exit PostgreSQL:
+
+```sql
+\q
+```
+
+Enter passwords that correspond to the configured backend database connection URLs.
+
+Using PostgreSQL's interactive password command avoids placing plaintext passwords directly in SQL scripts.
+
+These passwords must not be committed to source control.
+
+---
+
+## 9. Start the Backend
+
+From the `backend` directory:
+
+```bash
+go mod download
+go run ./cmd/opendesk
+```
+
+The backend listens on port `8080`.
+
+### Health Endpoints
+
+The following endpoints can be used to verify that the backend is running:
+
+```text
+http://localhost:8080/health
+http://localhost:8080/api/v1/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+The health response indicates that the HTTP server is responding. It is not a comprehensive service readiness or database health check.
+
+### Startup Validation
+
+During startup, the backend:
+
+1. Loads its environment configuration.
+2. Connects to PostgreSQL.
+3. Verifies that the application database role is `opendesk_app`.
+4. Retrieves the installation state.
+5. Determines whether first-run installation is required.
+
+If the instance is uninstalled, the backend additionally:
+
+1. Requires `SETUP_DATABASE_URL`.
+2. Requires `APP_ORIGIN`.
+3. Establishes the installation database connection.
+4. Verifies that both connections target the same configured database.
+5. Verifies that the installation database role is `opendesk_setup`.
+6. Enables the installation API.
+
+If installation was already completed before startup, the installation API is not registered and the setup database connection is not required.
+
+The development backend must not be exposed to untrusted networks.
+
+### Optional Hot Reloading
+
+Install Air:
+
+```bash
+go install github.com/air-verse/air@v1.67.7
+```
+
+From the `backend` directory:
+
+```bash
+air
+```
+
+Air uses the backend's `.air.toml` configuration to rebuild and restart the application when source files change.
+
+---
+
+## 10. First-Run Installation
+
+A newly created OpenDesk instance must be installed before normal application functionality can be used.
+
+First-run installation creates the initial Super Administrator account and records installation ownership.
+
+Installation is authorised using a temporary, one-time setup token.
+
+### Generating a Setup Token
+
+From the `backend` directory:
+
+```bash
+go run ./cmd/opendesk setup-token
+```
+
+The command connects using the restricted setup database role.
+
+Example output:
+
+```text
+Setup token generated successfully.
+
+Setup token: <generated-token>
+Expires at: <expiration-timestamp>
+
+Keep this token private.
+Generating another token will invalidate this one.
+```
+
+Setup tokens:
+
+- Are generated using cryptographically secure randomness.
+- Contain 32 random bytes encoded as URL-safe Base64.
+- Are stored in PostgreSQL as SHA-256 hashes.
+- Expire after one hour.
+- Are replaced when another token is issued.
+- Are invalidated when installation completes successfully.
+
+Token generation is rejected after the instance has been installed.
+
+The original token is displayed when issued and must be kept private.
+
+Do not commit tokens, include them in URLs or share them through logs or screenshots.
+
+### Installation API
+
+The installation API is available at:
+
+```text
+POST /api/v1/setup
+```
+
+The request must include:
+
+```text
+Content-Type: application/json
+Origin: <configured-application-origin>
+```
+
+Example request body:
+
+```json
+{
+  "setup_token": "REPLACE_WITH_GENERATED_TOKEN",
+  "username": "instanceowner",
+  "email": "owner@example.com",
+  "display_name": "Instance Owner",
+  "password": "REPLACE_WITH_A_STRONG_PASSWORD"
+}
+```
+
+The installation API may be tested using a local HTTP client while the installation frontend is under development.
+
+Use the configured application origin and do not place real setup tokens or passwords in committed request files.
+
+### Successful Response
+
+HTTP status:
+
+```text
+201 Created
+```
+
+Response:
+
+```json
+{
+  "installed": true
+}
+```
+
+Successful installation:
+
+1. Validates the submitted account information.
+2. Validates the setup token and its expiration.
+3. Hashes the supplied password using Argon2id.
+4. Locks installation state inside a transaction.
+5. Revalidates installation state and setup credentials.
+6. Creates the initial Super Administrator.
+7. Records the instance owner and completion timestamp.
+8. Clears the stored setup credentials.
+9. Commits the transaction.
+
+If the operation fails before commitment, the transaction is rolled back.
+
+Concurrent requests must not create multiple initial administrators.
+
+### Installation Error Responses
+
+Installation errors use a consistent JSON structure.
+
+```json
+{
+  "code": "invalid_setup_token",
+  "message": "Your setup token is invalid, incorrect or expired."
+}
+```
+
+| HTTP Status | Error Code | Meaning |
+|---|---|---|
+| 400 | `invalid_request` | Invalid JSON or request structure |
+| 403 | `invalid_origin` | Request origin is not permitted |
+| 403 | `invalid_setup_token` | Setup token is invalid or expired |
+| 409 | `already_installed` | Installation has already completed |
+| 413 | `request_too_large` | Request body exceeds the permitted size |
+| 415 | `unsupported_media_type` | Unsupported request content type |
+| 422 | `validation_failed` | Account information failed validation |
+| 429 | `rate_limit_exceeded` | Too many installation requests |
+| 500 | `internal_error` | Unexpected installation failure |
+
+Installation requests are limited to an 8 KiB request body.
+
+The installation route uses a shared, in-process rate limiter with a burst capacity of five requests and a refill rate of one request every twelve seconds.
+
+Internal error details are not returned to clients.
+
+Installation responses use `Cache-Control: no-store`.
+
+### After Installation
+
+Once installation completes:
+
+1. Stop the backend.
+2. Remove `SETUP_DATABASE_URL` from the backend's runtime configuration if it is no longer required.
+3. Restart the backend.
+4. Verify that the normal health endpoint remains available.
+
+After restarting an installed instance, the setup endpoint is not registered.
+
+If the backend has not been restarted since installation, subsequent otherwise valid installation attempts are rejected by the installation service.
+
+Restarting removes the installation route and avoids retaining the privileged setup connection pool in normal runtime operation.
+
+Do not attempt to reset installation by modifying database state directly.
+
+---
+
+## 11. Start the Frontend
+
+From the `frontend` directory:
+
+```bash
+pnpm install
+pnpm dev
+```
+
+The frontend development server is available at:
+
+```text
+http://localhost:5173
+```
+
+The frontend development configuration proxies API requests to the local Go backend.
+
+The backend must be running for API-dependent functionality to work.
+
+The installation API is available for development and integration testing. The complete user-facing installation experience remains under development.
+
+### Local Development Addresses
+
+| Component | Address |
+|---|---|
+| Frontend | `http://localhost:5173` |
+| Backend | `http://localhost:8080` |
+| Development database | `localhost:5432` |
+| Test database | `localhost:5433` |
+| Mailpit | `http://localhost:8025` |
+
+---
+
+## 12. SQLC Code Generation
+
+OpenDesk uses SQLC to generate type-safe Go database access code from SQL queries.
+
+### Installing SQLC
 
 ```bash
 go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 ```
 
-The configuration is located at:
+### SQLC Structure
 
-`backend/sqlc.yaml`
+```text
+backend/db/
+├── generated/
+├── migrations/
+└── queries/
+```
 
-From `backend/`, generate code using:
+SQLC configuration is located at:
+
+```text
+backend/sqlc.yaml
+```
+
+### Generating Database Access Code
+
+From the `backend` directory:
 
 ```bash
 sqlc generate
 ```
 
-sqlc reads the SQL schema and query files to generate Go code compatible with pgx v5.
+Run this command after changing supported database schema definitions or SQL queries.
 
-Generation requires suitable schema and query definitions. Before these are introduced, the initial configuration can exist without generated application code.
+SQLC generation does not apply migrations to a running database.
 
-sqlc does not apply migrations or modify the database.
+Generated files should not be manually edited. Modify the source SQL or configuration and regenerate the code.
 
-## 9. Build verification
+Commit generated code when it changes as a result of intentional source changes.
 
-From `backend/`:
+---
 
-```bash
-go fmt ./...
-go vet ./...
-go build ./cmd/opendesk
+## 13. Configure the Integration Test Environment
+
+OpenDesk uses a separate PostgreSQL database for automated integration testing.
+
+The test database runs on port `5433`.
+
+From the `backend` directory, create the test environment file.
+
+Windows:
+
+```cmd
+copy .env.test.example .env.test
 ```
 
-From `frontend/`:
+Linux or macOS:
+
+```bash
+cp .env.test.example .env.test
+```
+
+Configure the test connection:
+
+```dotenv
+TEST_DATABASE_URL=postgres://opendesk_test:REPLACE_WITH_TEST_PASSWORD@localhost:5433/opendesk_test?sslmode=disable
+
+GOOSE_DRIVER=postgres
+GOOSE_DBSTRING=postgres://opendesk_test:REPLACE_WITH_TEST_PASSWORD@localhost:5433/opendesk_test?sslmode=disable
+GOOSE_MIGRATION_DIR=db/migrations
+```
+
+Apply migrations:
+
+```bash
+goose -env .env.test -dir db/migrations up
+```
+
+Provision the test database roles and grants.
+
+From `deploy/development` on Windows:
+
+```cmd
+provision-db.cmd test
+```
+
+On Linux or macOS, from the repository root:
+
+```bash
+docker exec -i opendesk-postgres-test psql -v ON_ERROR_STOP=1 -U opendesk_test -d opendesk_test < deploy/development/postgres/roles.sql
+```
+
+```bash
+docker exec -i opendesk-postgres-test psql -v ON_ERROR_STOP=1 -U opendesk_test -d opendesk_test < deploy/development/postgres/grants.sql
+```
+
+For further details, see [Automated Testing](testing.md).
+
+---
+
+## 14. Running Tests
+
+### Backend Unit Tests
+
+From the `backend` directory:
+
+```bash
+go test ./... -count=1
+```
+
+Unit tests do not require a running PostgreSQL database.
+
+### Backend Integration Tests
+
+Ensure the dedicated PostgreSQL test environment is running.
+
+```bash
+go test -tags=integration ./... -count=1
+```
+
+This executes unit tests and integration tests.
+
+### Backend Static Analysis
+
+```bash
+go vet ./...
+go vet -tags=integration ./...
+```
+
+### Frontend Tests
+
+From the `frontend` directory:
+
+```bash
+pnpm test
+```
+
+### Browser Tests
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+Refer to [Automated Testing](testing.md) for more information about test organisation, isolated databases, code coverage and performance testing.
+
+---
+
+## 15. Building the Application
+
+### Backend
+
+From the `backend` directory:
+
+```bash
+go build ./...
+```
+
+To create the OpenDesk executable:
+
+```bash
+go build -o opendesk ./cmd/opendesk
+```
+
+On Windows, use:
+
+```cmd
+go build -o opendesk.exe ./cmd/opendesk
+```
+
+### Frontend
+
+From the `frontend` directory:
 
 ```bash
 pnpm lint
 pnpm build
 ```
 
-Both builds should complete successfully before a pull request is submitted.
+A successful build does not mean OpenDesk is ready for production deployment.
 
-Automated testing infrastructure will be introduced separately.
+---
 
-## 10. Troubleshooting
+## 16. Recommended Development Workflow
 
-### Docker Engine is unavailable
+For each development session:
 
-Ensure Docker Desktop or the local Docker Engine is running.
+1. Update the local development branch where appropriate.
+2. Start the required Docker infrastructure.
+3. Apply pending database migrations.
+4. Reapply grants if database permissions have changed.
+5. Start the backend.
+6. Start the frontend if required.
+7. Implement the planned functionality.
+8. Add or update automated tests.
+9. Run relevant testing and static analysis.
+10. Review changes before committing.
+11. Submit a pull request.
+12. Verify that required CI checks pass.
 
-Verify:
+---
 
-```bash
-docker info
-```
+## 17. Troubleshooting
 
-### PostgreSQL connection fails
+| Problem | Recommended Action |
+|---|---|
+| Docker is unavailable | Start Docker Desktop or the local Docker service |
+| PostgreSQL connection refused | Verify the container is running and the configured port is correct |
+| Database authentication fails | Verify the database username and password |
+| Application database user is rejected | Configure `DATABASE_URL` to use `opendesk_app` |
+| Setup database user is rejected | Configure `SETUP_DATABASE_URL` to use `opendesk_setup` |
+| Missing database tables | Apply all pending migrations |
+| Database permission denied | Reapply the appropriate database grants |
+| Database connections do not match | Verify that application and setup URLs target the same database |
+| Setup database configuration is missing | Configure `SETUP_DATABASE_URL` for an uninstalled instance |
+| Application origin configuration is missing | Configure `APP_ORIGIN` for an uninstalled instance |
+| Installation request returns `403` | Verify the request origin and setup token |
+| Installation request returns `409` | Verify whether installation has already completed |
+| Installation route returns `404` | Verify whether the instance was already installed at startup |
+| Installation request returns `429` | Wait for the rate limiter to replenish before retrying |
+| Goose cannot be found | Verify that the Go binary directory is available through `PATH` |
+| Goose cannot determine its database | Verify `GOOSE_DRIVER` and `GOOSE_DBSTRING` |
+| SQLC code is outdated | Run `sqlc generate` |
+| Air cannot be found | Install Air or run the backend directly |
+| Frontend cannot access the backend | Verify port `8080` and the Vite proxy configuration |
+| Integration tests fail to connect | Verify the dedicated PostgreSQL test configuration |
+| A port is already occupied | Stop the conflicting service or update the relevant configuration |
 
-Check that the PostgreSQL container is running:
+---
 
-```bash
-docker ps
-```
+## Related Documentation
 
-Verify that the connection string in `backend/.env` contains the correct database name, username, password and port.
-
-### Environment configuration is missing
-
-Ensure both `.env` files have been created from their example files.
-
-Start the Go backend from the `backend/` directory so the local environment file can be discovered.
-
-### A development port is already occupied
-
-Check whether another application is using ports `5432`, `8080`, `5173`, `8025` or `1025`.
-
-Stop the conflicting application or deliberately reconfigure the relevant service.
-
-### Air does not rebuild correctly
-
-Ensure Air is running from the `backend/` directory and that `.air.toml` targets:
-
-`./cmd/opendesk`
-
-On Windows, the configuration must produce a Windows-compatible executable.
-
-### Goose reports no migrations
-
-This can be expected before application migrations are introduced. Check that the configured migration directory exists and contains appropriate SQL files.
-
-## 11. Development workflow
-
-The normal development workflow is:
-
-1. Start Docker Compose infrastructure.
-2. Run the Go backend with Air.
-3. Start the Vite frontend.
-4. Make changes in the relevant application.
-5. Verify changes through the browser, logs and build tools.
-6. Stop the application processes and Docker services when finished.
-
-For repository conventions, see the [Project Structure](project-structure.md) and [Branching Strategy](branching-strategy.md).
-
-For application architecture, see the [System Architecture](../design/system-architecture.md).
+- [Automated Testing](testing.md)
+- [Continuous Integration](ci.md)
