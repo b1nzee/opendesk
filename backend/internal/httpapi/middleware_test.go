@@ -1,4 +1,4 @@
-package setup
+package httpapi
 
 import (
 	"encoding/json"
@@ -9,7 +9,7 @@ import (
 	"golang.org/x/time/rate"
 )
 
-func TestRateLimitSetup(t *testing.T) {
+func TestRateLimit(t *testing.T) {
 	limiter := rate.NewLimiter(0, 2)
 
 	calls := 0
@@ -19,7 +19,7 @@ func TestRateLimitSetup(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	handler := RateLimiterSetup(limiter)(next)
+	handler := RateLimit(limiter)(next)
 
 	expectedStatuses := []int{
 		http.StatusOK,
@@ -79,7 +79,7 @@ func TestRateLimitSetup(t *testing.T) {
 	}
 }
 
-func TestRequireSetupOrigin(t *testing.T) {
+func TestRequireOrigin(t *testing.T) {
 	testCases := []struct {
 		name           string
 		allowedOrigin  string
@@ -161,7 +161,7 @@ func TestRequireSetupOrigin(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 			})
 
-			handler := RequireSetupOrigin(tc.allowedOrigin)(next)
+			handler := RequireOrigin(tc.allowedOrigin)(next)
 
 			request := httptest.NewRequest(
 				http.MethodPost,

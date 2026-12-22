@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/b1nzee/opendesk/backend/internal/httpapi"
 	"github.com/b1nzee/opendesk/backend/internal/setup"
 )
 
@@ -28,7 +29,7 @@ func (f *fakeInstaller) Install(
 }
 
 func TestSetupRouteDisabled(t *testing.T) {
-	router := newRouter(nil, "")
+	router := newRouter(nil, nil, "")
 
 	body := `{
     "setup_token": "example-setup-token",
@@ -86,7 +87,7 @@ func TestSetupRouteWrongMethod(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			installer := &fakeInstaller{}
-			router := newRouter(installer, "http://localhost:8080")
+			router := newRouter(installer, nil, "http://localhost:8080")
 
 			body := `{
 		    "setup_token": "example-setup-token",
@@ -118,7 +119,7 @@ func TestSetupRouteWrongMethod(t *testing.T) {
 
 func TestSetupRouteRateLimited(t *testing.T) {
 	installer := &fakeInstaller{}
-	router := newRouter(installer, "http://localhost:8080")
+	router := newRouter(installer, nil, "http://localhost:8080")
 
 	expectedStatuses := []int{
 		http.StatusCreated,
@@ -165,7 +166,7 @@ func TestSetupRouteRateLimited(t *testing.T) {
 				t.Fatalf("Expected response Cache-Control to be no-store, got %v", cacheControl)
 			}
 
-			var data setup.ErrorResponse
+			var data httpapi.ErrorResponse
 
 			err := json.NewDecoder(response.Body).Decode(&data)
 
@@ -210,7 +211,7 @@ func TestSetupRouteInvalidOrigin(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			installer := &fakeInstaller{}
-			router := newRouter(installer, "http://localhost:8080")
+			router := newRouter(installer, nil, "http://localhost:8080")
 
 			body := `{
 		    "setup_token": "example-setup-token",
@@ -253,7 +254,7 @@ func TestSetupRouteInvalidOrigin(t *testing.T) {
 				t.Fatalf("Expected response Cache-Control to be no-store, got %v", cacheControl)
 			}
 
-			var data setup.ErrorResponse
+			var data httpapi.ErrorResponse
 
 			err := json.NewDecoder(response.Body).Decode(&data)
 
@@ -274,7 +275,7 @@ func TestSetupRouteInvalidOrigin(t *testing.T) {
 
 func TestSetupRouteSuccess(t *testing.T) {
 	installer := &fakeInstaller{}
-	router := newRouter(installer, "http://localhost:8080")
+	router := newRouter(installer, nil, "http://localhost:8080")
 
 	body := `{
     "setup_token": "example-setup-token",
@@ -383,7 +384,7 @@ func TestHealthEndpoints(t *testing.T) {
 		},
 	}
 
-	router := newRouter(nil, "")
+	router := newRouter(nil, nil, "")
 
 	for _, tc := range testCases {
 		t.Run(tc.endpoint, func(t *testing.T) {

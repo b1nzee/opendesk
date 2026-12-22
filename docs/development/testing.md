@@ -236,6 +236,8 @@ Integration tests are located in the relevant backend packages.
 | `internal/setup/service_integration_test.go` | Installation service behaviour |
 | `internal/setup/token_integration_test.go` | Setup token issuance and replacement |
 | `cmd/opendesk/setup_integration_test.go` | Complete HTTP installation flows |
+| `internal/auth/registration_integration_test.go` | Registration service, database state enforcement and customer creation |
+| `cmd/opendesk/registration_integration_test.go` | Complete HTTP registration flows |
 | `internal/testutil` | Shared database testing utilities |
 
 New tests that require an external database must use the `integration` build tag.
@@ -480,6 +482,9 @@ Password tests verify:
 - Numeric overflow handling.
 - Invalid salt and derived-key lengths.
 - Invalid Base64 encoding.
+- Minimum and maximum password length boundaries.
+- Unicode password length handling.
+- Required password character validation.
 
 ### Setup Token Testing
 
@@ -513,7 +518,7 @@ Installation service integration tests verify:
 
 ### HTTP Integration Testing
 
-HTTP integration tests exercise the installation API through the router, middleware, handler, service and PostgreSQL database.
+HTTP integration tests exercise the installation and registration APIs through the router, middleware, handler, service and PostgreSQL database.
 
 They verify that HTTP responses correspond to the expected persisted database state.
 
@@ -527,6 +532,62 @@ go test -tags=integration ./internal/setup -v -count=1
 
 ```bash
 go test -tags=integration ./cmd/opendesk -run "^TestSetupHTTPIntegration" -v -count=1
+```
+
+### Registration Request Validation
+
+Registration validation tests cover valid account information, invalid and empty usernames, usernames containing spaces, invalid and empty email addresses, invalid and empty display names, invalid and empty passwords and passwords exceeding the maximum length.
+
+### Registration Service Testing
+
+Registration service integration tests verify:
+
+- Successful registration using the restricted `opendesk_app` database role.
+- Rejection before installation and while public registration is disabled.
+- Invalid account information rejection without creating users.
+- Database-enforced Customer role assignment, active account state and an unset verification timestamp.
+- Password hashing and verification.
+- Case-insensitive duplicate username and email rejection.
+- Concurrent conflicting registration requests.
+- Preservation of installation state and ownership.
+- Direct customer insertion statement checks for installation completion and registration availability.
+
+### Shared HTTP Infrastructure Testing
+
+Shared JSON request decoding and response handling are exercised by the installation and registration handler tests. Middleware unit tests are located in `internal/httpapi/middleware_test.go`.
+
+Tests cover supported content types, bounded body sizes and exact size boundaries, malformed JSON, null and non-object bodies, unknown fields, additional JSON values, trusted Origin checks, rate limiting, JSON response headers and `Cache-Control: no-store`.
+
+### Registration HTTP Handler Testing
+
+The registration handler uses a fake registrar in unit tests to verify request forwarding and HTTP behaviour independently of PostgreSQL. Tests cover success, malformed requests, rejection of client-supplied roles and permissions, service error mapping, identical conflict responses and non-disclosure of submitted credentials or internal errors.
+
+### Registration Router Testing
+
+Router tests verify endpoint availability, valid and invalid origins, supported HTTP methods, rate limiting, and protection of the registration allowance from requests rejected by origin checks. Installation and registration use independent limiters, and registration throttling does not affect health endpoints.
+
+### Registration HTTP Integration Testing
+
+HTTP integration tests use a real registration service operating as `opendesk_app`. An administrative connection is used to prepare fixtures and inspect persisted state. These tests exercise successful registration, disabled registration, incomplete installation, invalid input, duplicate accounts, unexpected privileged fields, changes to registration availability without restarting the router, and concurrent requests. Successful registrations are verified against PostgreSQL, including the default Customer role, unverified state and password hash. Unsuccessful requests must not create unnecessary users or modify installation ownership.
+
+These tests use `httptest` and do not require a separately running backend server.
+
+### Running Registration Tests
+
+Run from the `backend` directory:
+
+```bash
+go test ./internal/auth -v -count=1
+go test ./internal/auth -run "^TestRegistrationHandler" -v -count=1
+go test ./internal/httpapi -v -count=1
+go test ./cmd/opendesk -run "^TestRegistrationRoute" -v -count=1
+```
+
+With the PostgreSQL integration test environment configured:
+
+```bash
+go test -tags=integration ./internal/auth -run "^TestRegister" -v -count=1
+go test -tags=integration ./cmd/opendesk -run "^TestRegistrationHTTPIntegration" -v -count=1
 ```
 
 ---
@@ -543,6 +604,15 @@ To run the installation concurrency test repeatedly:
 
 ```bash
 go test -tags=integration ./internal/setup -run "^TestInstallConcurrency$" -v -count=10
+```
+
+Concurrent registration requests with conflicting usernames or emails must produce exactly one successful customer creation and one conflict, leaving the successful customer's account intact. PostgreSQL uniqueness constraints provide final enforcement.
+
+To repeat the registration service and HTTP concurrency tests:
+
+```bash
+go test -tags=integration ./internal/auth -run "^TestRegisterConcurrency$" -v -count=10
+go test -tags=integration ./cmd/opendesk -run "^TestRegistrationHTTPIntegrationConcurrency$" -v -count=10
 ```
 
 To run the Go race detector:

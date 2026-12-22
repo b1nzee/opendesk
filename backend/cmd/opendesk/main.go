@@ -10,8 +10,10 @@ import (
 	"time"
 
 	db "github.com/b1nzee/opendesk/backend/db/generated"
+	"github.com/b1nzee/opendesk/backend/internal/auth"
 	"github.com/b1nzee/opendesk/backend/internal/config"
 	"github.com/b1nzee/opendesk/backend/internal/database"
+	"github.com/b1nzee/opendesk/backend/internal/httpapi"
 	"github.com/b1nzee/opendesk/backend/internal/setup"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/time/rate"
@@ -23,6 +25,7 @@ type HealthResponse struct {
 
 func newRouter(
 	installer setup.Installer,
+	registrar auth.Registrar,
 	appOrigin string,
 ) http.Handler {
 	router := chi.NewRouter()
@@ -48,9 +51,19 @@ func newRouter(
 		handler := setup.NewHandler(installer)
 
 		router.With(
-			setup.RequireSetupOrigin(appOrigin),
-			setup.RateLimiterSetup(limiter),
+			httpapi.RequireOrigin(appOrigin),
+			httpapi.RateLimit(limiter),
 		).Post("/api/v1/setup", handler.Install)
+	}
+
+	if registrar != nil {
+		limiter := rate.NewLimiter(rate.Every(12*time.Second), 5)
+		handler := auth.NewRegistrationHandler(registrar)
+
+		router.With(
+			httpapi.RequireOrigin(appOrigin),
+			httpapi.RateLimit(limiter),
+		).Post("/api/v1/auth/register", handler.Register)
 	}
 
 	return router
@@ -100,15 +113,15 @@ func main() {
 			log.Fatalf("Failed to get installation state: %v", err)
 		}
 
+		if cfg.AppOrigin == "" {
+			log.Fatal("APP_ORIGIN must be defined")
+		}
+
 		var installer setup.Installer
 
 		if !installation.CompletedAt.Valid {
 			if cfg.SetupDatabaseURL == "" {
 				log.Fatal("SETUP_DATABASE_URL must be defined")
-			}
-
-			if cfg.AppOrigin == "" {
-				log.Fatal("APP_ORIGIN must be defined")
 			}
 
 			setupPool, err := database.Connect(cfg.SetupDatabaseURL)
@@ -147,7 +160,8 @@ func main() {
 			installer = setup.NewService(setupPool)
 		}
 
-		router := newRouter(installer, cfg.AppOrigin)
+		registrar := auth.NewRegistrationService(connPool)
+		router := newRouter(installer, registrar, cfg.AppOrigin)
 
 		server := &http.Server{
 			Addr:              ":8080",

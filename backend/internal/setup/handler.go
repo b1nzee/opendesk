@@ -1,15 +1,13 @@
 package setup
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"log"
-	"mime"
 	"net/http"
 	"time"
+
+	"github.com/b1nzee/opendesk/backend/internal/httpapi"
 )
 
 type InstallHTTPRequest struct {
@@ -18,11 +16,6 @@ type InstallHTTPRequest struct {
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
 	Password    string `json:"password"`
-}
-
-type ErrorResponse struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
 }
 
 type InstallHTTPResponse struct {
@@ -46,77 +39,13 @@ func NewHandler(installer Installer) *Handler {
 }
 
 func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	request, ok := httpapi.DecodeJSON[InstallHTTPRequest](
+		w,
+		r,
+		MaxInstallBodyBytes,
+	)
 
-	if err != nil || mediaType != "application/json" {
-		writeError(
-			w,
-			http.StatusUnsupportedMediaType,
-			"unsupported_media_type",
-			"Content-Type must be application/json.",
-		)
-
-		return
-	}
-
-	r.Body = http.MaxBytesReader(w, r.Body, MaxInstallBodyBytes)
-
-	body, err := io.ReadAll(r.Body)
-
-	var sizeErr *http.MaxBytesError
-
-	if errors.As(err, &sizeErr) {
-		writeError(
-			w,
-			http.StatusRequestEntityTooLarge,
-			"request_too_large",
-			"HTTP request body exceeds 8 KiB.",
-		)
-
-		return
-	}
-
-	if err != nil {
-		writeError(
-			w,
-			http.StatusBadRequest,
-			"invalid_request",
-			"Invalid Request",
-		)
-
-		return
-	}
-
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.DisallowUnknownFields()
-
-	var request *InstallHTTPRequest
-
-	err = decoder.Decode(&request)
-
-	if err != nil || request == nil {
-		writeError(
-			w,
-			http.StatusBadRequest,
-			"invalid_request",
-			"The request body contains invalid JSON or unexpected fields.",
-		)
-
-		return
-	}
-
-	var extra any
-
-	err = decoder.Decode(&extra)
-
-	if !errors.Is(err, io.EOF) {
-		writeError(
-			w,
-			http.StatusBadRequest,
-			"invalid_request",
-			"The request body must contain exactly one JSON object.",
-		)
-
+	if !ok {
 		return
 	}
 
@@ -131,10 +60,10 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	err = h.installer.Install(ctx, installationRequest)
+	err := h.installer.Install(ctx, installationRequest)
 
 	if err == nil {
-		writeJSON(
+		httpapi.WriteJSON(
 			w,
 			http.StatusCreated,
 			InstallHTTPResponse{
@@ -147,7 +76,7 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case errors.Is(err, ErrAlreadyInstalled):
-		writeError(
+		httpapi.WriteError(
 			w,
 			http.StatusConflict,
 			"already_installed",
@@ -155,7 +84,7 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 		)
 
 	case errors.Is(err, ErrInvalidSetupToken):
-		writeError(
+		httpapi.WriteError(
 			w,
 			http.StatusForbidden,
 			"invalid_setup_token",
@@ -163,7 +92,7 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 		)
 
 	case errors.Is(err, ErrInvalidInstallationRequest):
-		writeError(
+		httpapi.WriteError(
 			w,
 			http.StatusUnprocessableEntity,
 			"validation_failed",
@@ -171,7 +100,7 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 		)
 
 	default:
-		writeError(
+		httpapi.WriteError(
 			w,
 			http.StatusInternalServerError,
 			"internal_error",
@@ -180,26 +109,4 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 
 		log.Print("Installation failed due to an internal error")
 	}
-}
-
-func writeJSON(w http.ResponseWriter, status int, response any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-
-	w.WriteHeader(status)
-
-	err := json.NewEncoder(w).Encode(response)
-
-	if err != nil {
-		log.Print("Failed to encode response to JSON")
-	}
-}
-
-func writeError(w http.ResponseWriter, status int, code string, message string) {
-	response := ErrorResponse{
-		Code:    code,
-		Message: message,
-	}
-
-	writeJSON(w, status, response)
 }

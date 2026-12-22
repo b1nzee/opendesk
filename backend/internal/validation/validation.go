@@ -4,10 +4,16 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 var alphanumeric = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
 var emailRegex = regexp.MustCompile(`^[a-zA-Z0-9.!#$%&'*+/=?^_` + "`" + `{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$`)
+
+const (
+	MinPasswordLength = 8
+	MaxPasswordLength = 128
+)
 
 func IsValidUsername(username string) bool {
 	if len(username) > 32 || len(username) < 3 {
@@ -42,7 +48,9 @@ func IsValidDisplayName(displayName string) bool {
 }
 
 func IsValidPassword(password string) bool {
-	if len(password) < 8 {
+	length := utf8.RuneCountInString(password)
+
+	if length < MinPasswordLength || length > MaxPasswordLength {
 		return false
 	}
 

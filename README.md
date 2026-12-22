@@ -60,6 +60,11 @@ Development is currently focused on identity management, authentication, access 
 - Transactional first-run installation API.
 - Protection against repeated and concurrent installation.
 - Installation request validation, origin checking and rate limiting.
+- Backend Customer registration with installation and registration setting checks.
+- Database-enforced default Customer role assignment and case-insensitive account uniqueness.
+- Shared JSON request decoding, response handling and HTTP middleware.
+- Registration request validation, privileged field rejection, origin checking and independent rate limiting.
+- Registration service, HTTP and concurrency tests.
 - Automated unit and integration testing.
 - Isolated PostgreSQL test databases.
 - GitHub Actions continuous integration.
@@ -72,7 +77,7 @@ Core functionality, including user authentication, ticket management and the adm
 |---|---|
 | Ticket Management | Ticket creation, escalation, assignment, prioritisation and status management |
 | User Management | User profiles, data exports and account management |
-| Authentication | Account registration, login, password recovery and session management |
+| Authentication | Registration interface, login, password recovery and session management |
 | Security | Two-factor authentication and role-based access control |
 | Administration | Custom roles, user administration and department management |
 | Communication | Email notifications and custom email templates |
@@ -135,7 +140,9 @@ The primary objectives behind this project are:
   - [x] First-run installation service
   - [x] First-run installation HTTP API
   - [ ] Installation user interface
-  - [ ] User registration
+  - [x] Customer registration service
+  - [x] Customer registration HTTP API
+  - [ ] Customer registration user interface
   - [ ] User authentication
   - [ ] Session management
   - [ ] Password recovery
@@ -272,6 +279,12 @@ After successful installation, restart the backend so that the installation API 
 
 See the [Getting Started guide](docs/development/getting-started.md) for detailed first-run installation instructions.
 
+### Customer Registration
+
+The backend exposes `POST /api/v1/auth/register`. Registration is disabled by default after installation and must be enabled before customers can register. New accounts receive the Customer role, are initially unverified and do not receive a login session.
+
+For local registration configuration, example requests and response codes, see the [Getting Started guide](docs/development/getting-started.md#customer-registration). The registration interface, email verification and login remain under development.
+
 ### Starting the Frontend
 
 From the `frontend` directory:
@@ -383,9 +396,13 @@ Current security foundations include:
 - Restricted PostgreSQL roles.
 - Database-level permission enforcement.
 - Transactional installation operations.
-- Origin validation for installation requests.
-- Installation request rate limiting.
-- Request size restrictions.
+- Password length restrictions and account input validation.
+- Database-enforced Customer role assignment and rejection of client-supplied privileged account attributes.
+- Case-insensitive username and email uniqueness.
+- Origin validation for installation and registration requests.
+- Independent process-local installation and registration rate limiters.
+- Bounded JSON request bodies and rejection of unexpected fields.
+- Consistent public conflict responses for duplicate usernames and email addresses.
 - Appropriate handling of internal errors.
 - Automated security-related regression testing.
 
