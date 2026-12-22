@@ -20,7 +20,7 @@ func TestRequestLoggerDoesNotExposeSensitiveInformation(t *testing.T) {
 	})
 
 	installer := &fakeInstaller{}
-	router := newRouter(installer, "http://localhost:8080")
+	router := newRouter(installer, nil, "http://localhost:8080")
 
 	body := `{
 		"setup_token": "sensitive-setup-token",

@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/b1nzee/opendesk/backend/internal/httpapi"
 )
 
 type fakeInstaller struct {
@@ -127,7 +129,7 @@ func TestInstallHandlerServiceErrors(t *testing.T) {
 				}
 			}
 
-			var response ErrorResponse
+			var response httpapi.ErrorResponse
 
 			if err := json.Unmarshal([]byte(responseBody), &response); err != nil {
 				t.Fatalf("Failed to decode response body: %v", err)
@@ -275,7 +277,7 @@ func TestInstallHandlerInvalidRequest(t *testing.T) {
 				t.Fatalf("Expected response Cache-Control to be no-store, got %v", cacheControl)
 			}
 
-			var response ErrorResponse
+			var response httpapi.ErrorResponse
 
 			err := json.NewDecoder(recorder.Body).Decode(&response)
 

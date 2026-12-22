@@ -236,3 +236,51 @@ func (q *Queries) LockInstallationState(ctx context.Context) (LockInstallationSt
 	err := row.Scan(&i.ID, &i.CompletedAt)
 	return i, err
 }
+
+const registerCustomer = `-- name: RegisterCustomer :one
+INSERT INTO users (id, username, email, display_name, password_hash)
+SELECT
+  $1::uuid,
+  $2::text,
+  $3::text,
+  $4::text,
+  $5::text
+FROM instance_state
+WHERE instance_state.id = 1
+  AND completed_at IS NOT NULL
+  AND registration_enabled = TRUE
+RETURNING id, username, email, role_id
+`
+
+type RegisterCustomerParams struct {
+	ID           pgtype.UUID
+	Username     string
+	Email        string
+	DisplayName  string
+	PasswordHash string
+}
+
+type RegisterCustomerRow struct {
+	ID       pgtype.UUID
+	Username string
+	Email    string
+	RoleID   pgtype.UUID
+}
+
+func (q *Queries) RegisterCustomer(ctx context.Context, arg RegisterCustomerParams) (RegisterCustomerRow, error) {
+	row := q.db.QueryRow(ctx, registerCustomer,
+		arg.ID,
+		arg.Username,
+		arg.Email,
+		arg.DisplayName,
+		arg.PasswordHash,
+	)
+	var i RegisterCustomerRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.RoleID,
+	)
+	return i, err
+}

@@ -4,7 +4,7 @@
 | ID | Requirement |
 |---|---|
 | FR-001 | The system shall allow registered users to authenticate using their email address OR username and password. |
-| FR-002 | The system shall ensure users use a secure password containing at least one lowercase character, 1 uppercase character, 1 number and the password length at least 8 characters. |
+| FR-002 | The system shall require passwords containing at least one lowercase character, one uppercase character and one number, with a length of at least 8 and at most 128 Unicode code points. |
 | FR-003 | The system shall allow two-factor authentication using TOTP. |
 | FR-004 | The system shall allow two-factor authentication using security keys. |
 | FR-005 | The system shall allow password resets via email verification. |

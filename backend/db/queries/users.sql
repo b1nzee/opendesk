@@ -51,3 +51,17 @@ WHERE LOWER(username) = LOWER($1);
 SELECT id, role_id, username, email, display_name, state, verified_at
 FROM users
 WHERE LOWER(email) = LOWER($1);
+
+-- name: RegisterCustomer :one
+INSERT INTO users (id, username, email, display_name, password_hash)
+SELECT
+  sqlc.arg(id)::uuid,
+  sqlc.arg(username)::text,
+  sqlc.arg(email)::text,
+  sqlc.arg(display_name)::text,
+  sqlc.arg(password_hash)::text
+FROM instance_state
+WHERE instance_state.id = 1
+  AND completed_at IS NOT NULL
+  AND registration_enabled = TRUE
+RETURNING id, username, email, role_id;

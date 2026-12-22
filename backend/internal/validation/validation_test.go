@@ -1,6 +1,9 @@
 package validation
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestIsValidUsername(t *testing.T) {
 	testCases := []struct {
@@ -193,41 +196,134 @@ func TestIsValidPassword(t *testing.T) {
 		expected bool
 	}{
 		{
-			input:    "Apples123",
+			name:     "Below minimum length",
+			input:    "Aa1" + strings.Repeat("a", 4),
+			expected: false,
+		},
+		{
+			name:     "Minimum length",
+			input:    "Aa1" + strings.Repeat("a", 5),
 			expected: true,
 		},
 		{
-			input:    "00HWlDVw2hPPjjpWeCS2O0cubSFydAv2SpfF60LRe221tf0gpg",
+			name:     "Above minimum length",
+			input:    "Aa1" + strings.Repeat("a", 6),
 			expected: true,
 		},
 		{
-			input:    "apples",
+			name:     "Below maximum length",
+			input:    "Aa1" + strings.Repeat("a", 124),
+			expected: true,
+		},
+		{
+			name:     "Maximum length",
+			input:    "Aa1" + strings.Repeat("a", 125),
+			expected: true,
+		},
+		{
+			name:     "Above maximum length",
+			input:    "Aa1" + strings.Repeat("a", 126),
 			expected: false,
 		},
 		{
-			input:    "spiderss",
+			name:     "Unicode password below minimum length",
+			input:    "Aa1ééé",
 			expected: false,
 		},
 		{
-			input:    "spider123",
-			expected: false,
+			name:     "Unicode password at minimum length",
+			input:    "Aa1ééééé",
+			expected: true,
 		},
 		{
+			name:     "Valid password",
+			input:    "SecurePassword123",
+			expected: true,
+		},
+		{
+			name:     "Empty password",
 			input:    "",
 			expected: false,
 		},
 		{
-			input:    "App!es123",
+			name:     "Missing uppercase",
+			input:    "securepassword123",
+			expected: false,
+		},
+		{
+			name:     "Missing lowercase",
+			input:    "SECUREPASSWORD123",
+			expected: false,
+		},
+		{
+			name:     "Missing number",
+			input:    "SecurePassword",
+			expected: false,
+		},
+		{
+			name:     "Only numbers",
+			input:    "1234567890",
+			expected: false,
+		},
+		{
+			name:     "Only whitespace",
+			input:    "        ",
+			expected: false,
+		},
+		{
+			name:     "Only special characters",
+			input:    "!@#$%^&*",
+			expected: false,
+		},
+		{
+			name:     "Contains special characters",
+			input:    "SecurePassword123!@#",
 			expected: true,
 		},
 		{
-			input:    "Spidersss",
+			name:     "Contains spaces",
+			input:    "My Secure Password 123",
+			expected: true,
+		},
+		{
+			name:     "Contains leading and trailing spaces",
+			input:    " SecurePassword123 ",
+			expected: true,
+		},
+		{
+			name:     "Contains Unicode lowercase",
+			input:    "PASSWORD123é",
+			expected: true,
+		},
+		{
+			name:     "Contains Unicode uppercase",
+			input:    "password123É",
+			expected: true,
+		},
+		{
+			name:     "Contains Unicode digit",
+			input:    "SecurePassword١",
+			expected: true,
+		},
+		{
+			name:     "Contains emoji",
+			input:    "SecurePassword123😀",
+			expected: true,
+		},
+		{
+			name:     "Unicode password at maximum length",
+			input:    "Aa1" + strings.Repeat("é", 125),
+			expected: true,
+		},
+		{
+			name:     "Unicode password above maximum length",
+			input:    "Aa1" + strings.Repeat("é", 126),
 			expected: false,
 		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.input, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			out := IsValidPassword(tc.input)
 
 			if out != tc.expected {

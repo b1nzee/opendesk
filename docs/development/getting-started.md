@@ -218,7 +218,7 @@ GOOSE_MIGRATION_DIR=db/migrations
 |---|---|
 | `DATABASE_URL` | Restricted normal application database connection |
 | `SETUP_DATABASE_URL` | Restricted installation database connection |
-| `APP_ORIGIN` | Permitted browser origin for installation requests |
+| `APP_ORIGIN` | Required trusted browser origin for installation and registration requests |
 | `GOOSE_DRIVER` | Database migration driver |
 | `GOOSE_DBSTRING` | Database administration connection used by Goose |
 | `GOOSE_MIGRATION_DIR` | Database migration directory |
@@ -233,7 +233,9 @@ The example uses `sslmode=disable` for local development only. Production databa
 
 ### Application Origin
 
-The application origin must match the browser origin used to submit installation requests.
+The application origin must match the browser origin used to submit installation and registration requests.
+
+`APP_ORIGIN` is required whenever the HTTP server starts, even after installation completes. The `setup-token` CLI command does not require an application origin.
 
 For the Vite development server:
 
@@ -446,18 +448,21 @@ During startup, the backend:
 2. Connects to PostgreSQL.
 3. Verifies that the application database role is `opendesk_app`.
 4. Retrieves the installation state.
-5. Determines whether first-run installation is required.
+5. Requires a valid `APP_ORIGIN`.
+6. Determines whether first-run installation is required.
+7. Initialises the registration service using the restricted application database connection.
 
 If the instance is uninstalled, the backend additionally:
 
 1. Requires `SETUP_DATABASE_URL`.
-2. Requires `APP_ORIGIN`.
-3. Establishes the installation database connection.
-4. Verifies that both connections target the same configured database.
-5. Verifies that the installation database role is `opendesk_setup`.
-6. Enables the installation API.
+2. Establishes the installation database connection.
+3. Verifies that both connections target the same configured database.
+4. Verifies that the installation database role is `opendesk_setup`.
+5. Enables the installation API.
 
 If installation was already completed before startup, the installation API is not registered and the setup database connection is not required.
+
+The registration route remains available at the HTTP layer regardless of instance state. Its service checks installation and registration availability on each request. Changing registration settings does not require a backend restart.
 
 The development backend must not be exposed to untrusted networks.
 
@@ -634,6 +639,104 @@ If the backend has not been restarted since installation, subsequent otherwise v
 Restarting removes the installation route and avoids retaining the privileged setup connection pool in normal runtime operation.
 
 Do not attempt to reset installation by modifying database state directly.
+
+### Customer Registration
+
+The backend supports customer registration after installation has completed and public registration has been enabled. Registration is disabled by default following installation. The registration endpoint does not require a setup token and uses the restricted application database connection.
+
+#### Enabling Registration for Local Development
+
+The administrative settings interface is not implemented yet. To enable public registration in the **local development database only**, use the administrative PostgreSQL connection:
+
+```bash
+docker exec opendesk-postgres psql -U opendesk -d opendesk -c "UPDATE instance_state SET registration_enabled = TRUE WHERE id = 1 AND completed_at IS NOT NULL;"
+```
+
+Disable it again when finished:
+
+```bash
+docker exec opendesk-postgres psql -U opendesk -d opendesk -c "UPDATE instance_state SET registration_enabled = FALSE WHERE id = 1;"
+```
+
+These development commands are not a substitute for the future authorised administrative settings interface. Changes to registration availability do not require a backend restart.
+
+#### Registration API
+
+```http
+POST /api/v1/auth/register
+Content-Type: application/json
+Origin: http://localhost:8080
+```
+
+The Origin header must exactly match the configured `APP_ORIGIN`. For local testing with a different origin, set the header accordingly.
+
+Example request body:
+
+```json
+{
+  "username": "testcustomer",
+  "email": "customer@example.com",
+  "display_name": "Test Customer",
+  "password": "SecurePassword123"
+}
+```
+
+Use development-only credentials. Do not commit real passwords or request files containing them.
+
+The current password policy requires 8–128 Unicode code points, including at least one uppercase letter, one lowercase letter and one number. Usernames, email addresses and display names must also pass the shared account validation rules.
+
+#### Successful Registration Response
+
+```http
+201 Created
+```
+
+```json
+{
+  "registered": true
+}
+```
+
+Successful registration:
+
+1. Validates submitted account information.
+2. Checks whether installation is complete and public registration is enabled.
+3. Hashes the password using Argon2id.
+4. Generates a unique user identifier.
+5. Rechecks installation and registration availability in the customer insertion statement.
+6. Creates the customer using the database-enforced default Customer role.
+
+New customers have an active account state and an unset verification timestamp. Registration does not authenticate the customer, create a session or issue authentication cookies. The registration UI, email verification, login and session management are separate deliverables.
+
+#### Registration Error Responses
+
+Registration errors use the shared JSON response structure:
+
+```json
+{
+  "code": "account_conflict",
+  "message": "An account with the submitted information already exists."
+}
+```
+
+| HTTP Status | Error Code | Meaning |
+|---|---|---|
+| 400 | `invalid_request` | Invalid JSON, unexpected fields or invalid request structure |
+| 403 | `invalid_origin` | Request origin is not permitted |
+| 403 | `registration_disabled` | Public registration is disabled |
+| 409 | `installation_incomplete` | OpenDesk has not been installed |
+| 409 | `account_conflict` | Submitted username or email already exists |
+| 413 | `request_too_large` | Request body exceeds the permitted size |
+| 415 | `unsupported_media_type` | Unsupported request content type |
+| 422 | `validation_failed` | Account information failed validation |
+| 429 | `rate_limit_exceeded` | Too many registration requests |
+| 500 | `internal_error` | Unexpected registration failure |
+
+Username and email conflicts share the same public error. Internal database errors are not returned to clients.
+
+Registration requests are limited to 8 KiB. The registration route has an independent, process-local rate limiter with a burst capacity of five requests and a refill rate of one request every twelve seconds. This is shared by all registration clients within the backend process, not a per-client limit.
+
+Registration responses use `Cache-Control: no-store`.
 
 ---
 
@@ -886,7 +989,11 @@ For each development session:
 | Database permission denied | Reapply the appropriate database grants |
 | Database connections do not match | Verify that application and setup URLs target the same database |
 | Setup database configuration is missing | Configure `SETUP_DATABASE_URL` for an uninstalled instance |
-| Application origin configuration is missing | Configure `APP_ORIGIN` for an uninstalled instance |
+| Application origin configuration is missing | Configure a valid `APP_ORIGIN` before starting the HTTP server |
+| Registration returns `registration_disabled` | Verify that public registration is enabled |
+| Registration returns `installation_incomplete` | Complete first-run installation |
+| Registration returns `account_conflict` | Use a different username or email address |
+| Registration returns `invalid_origin` | Match the request Origin to `APP_ORIGIN` exactly |
 | Installation request returns `403` | Verify the request origin and setup token |
 | Installation request returns `409` | Verify whether installation has already completed |
 | Installation route returns `404` | Verify whether the instance was already installed at startup |

@@ -14,6 +14,7 @@ import (
 	db "github.com/b1nzee/opendesk/backend/db/generated"
 	"github.com/b1nzee/opendesk/backend/internal/auth"
 	"github.com/b1nzee/opendesk/backend/internal/database"
+	"github.com/b1nzee/opendesk/backend/internal/httpapi"
 	"github.com/b1nzee/opendesk/backend/internal/setup"
 	"github.com/b1nzee/opendesk/backend/internal/testutil"
 	"github.com/jackc/pgx/v5"
@@ -50,7 +51,7 @@ func TestSetupHTTPIntegrationConcurrency(t *testing.T) {
 	payloadB.DisplayName = "Another Owner"
 	payloadB.Password = "AnotherPassword123"
 
-	router := newRouter(service, "http://localhost:8080")
+	router := newRouter(service, nil, "http://localhost:8080")
 
 	type installationResult struct {
 		payload  setup.InstallHTTPRequest
@@ -324,7 +325,7 @@ func TestSetupHTTPIntegrationAlreadyInstalled(t *testing.T) {
 		Password:    "SecurePassword123",
 	}
 
-	router := newRouter(service, "http://localhost:8080")
+	router := newRouter(service, nil, "http://localhost:8080")
 
 	recorder := sendSetupRequest(t, router, payload)
 
@@ -480,7 +481,7 @@ func TestSetupHTTPIntegrationInvalidRequest(t *testing.T) {
 
 			tc.modify(&payload)
 
-			router := newRouter(service, "http://localhost:8080")
+			router := newRouter(service, nil, "http://localhost:8080")
 
 			recorder := sendSetupRequest(t, router, payload)
 
@@ -532,7 +533,7 @@ func TestSetupHTTPIntegrationExpiredToken(t *testing.T) {
 		t.Fatalf("Failed to store setup token: %v", err)
 	}
 
-	router := newRouter(service, "http://localhost:8080")
+	router := newRouter(service, nil, "http://localhost:8080")
 
 	recorder := sendSetupRequest(t, router, payload)
 
@@ -562,7 +563,7 @@ func TestSetupHTTPIntegrationInvalidToken(t *testing.T) {
 		Password:    "SecurePassword123",
 	}
 
-	router := newRouter(service, "http://localhost:8080")
+	router := newRouter(service, nil, "http://localhost:8080")
 
 	recorder := sendSetupRequest(t, router, payload)
 
@@ -594,7 +595,7 @@ func TestSetupHTTPIntegrationSuccess(t *testing.T) {
 		Password:    "SecurePassword123",
 	}
 
-	router := newRouter(service, "http://localhost:8080")
+	router := newRouter(service, nil, "http://localhost:8080")
 
 	recorder := sendSetupRequest(t, router, payload)
 
@@ -839,7 +840,7 @@ func assertSetupHTTPError(
 		t.Fatalf("Expected response Cache-Control to be no-store, got %v", cacheControl)
 	}
 
-	var data setup.ErrorResponse
+	var data httpapi.ErrorResponse
 
 	err := json.NewDecoder(response.Body).Decode(&data)
 
