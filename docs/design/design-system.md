@@ -105,6 +105,12 @@ Use Lucide icons, typically 16px inline and 20px navigation; label icon-only con
 ## 10. Implementation conventions
 Map semantic tokens to shadcn/ui and Tailwind using the selected supported versions during setup. Use reusable component variants rather than page-specific overrides. Keep both palettes in design tokens; no theme switch is required for MVP. Do not introduce external font/CDN dependencies at runtime. Future custom branding must preserve accessible contrast and semantic status colours. Record component exceptions and test them before merge.
 
+### Implemented authentication screens (Issue #31)
+
+Setup, registration, sign-in placeholder and confirmation states share a centred authentication layout, teal primary actions, visible labels, form hints and responsive cards. The instance guard presents loading, connection-error and registration-unavailable states. The account-flow suite checks keyboard operation, 320 CSS-pixel reflow and automated accessibility across representative states.
+
+These screens are a first implementation, not a replacement for the design system's acceptance criteria. The supplied screenshots show subtle card shadows and rounded cards; review these against the shape and elevation rules above when refining shared components. Privacy-policy integration, authenticated navigation, dark-palette review, screen-reader checks and 200% zoom verification remain to be completed or independently verified. Sign-in and email verification are future functionality. Automated axe checks do not establish WCAG conformance.
+
 ## 11. Validation and acceptance
 - Verify palette contrast for intended pairings and all rendered interactive states.
 - Review representative authentication, ticket list, conversation and administration screens in both palettes.

@@ -65,6 +65,10 @@ Development is currently focused on identity management, authentication, access 
 - Shared JSON request decoding, response handling and HTTP middleware.
 - Registration request validation, privileged field rejection, origin checking and independent rate limiting.
 - Registration service, HTTP and concurrency tests.
+- Public instance status API and modular route registration.
+- First-run installation and customer registration screens, with server-state routing and form validation.
+- Shared frontend API client, query and mutation hooks, and responsive account forms.
+- Browser tests covering account flows, connection recovery, keyboard navigation and automated accessibility checks.
 - Automated unit and integration testing.
 - Isolated PostgreSQL test databases.
 - GitHub Actions continuous integration.
@@ -77,7 +81,7 @@ Core functionality, including user authentication, ticket management and the adm
 |---|---|
 | Ticket Management | Ticket creation, escalation, assignment, prioritisation and status management |
 | User Management | User profiles, data exports and account management |
-| Authentication | Registration interface, login, password recovery and session management |
+| Authentication | Login, password recovery and session management |
 | Security | Two-factor authentication and role-based access control |
 | Administration | Custom roles, user administration and department management |
 | Communication | Email notifications and custom email templates |
@@ -139,10 +143,11 @@ The primary objectives behind this project are:
   - [x] Setup token issuance command
   - [x] First-run installation service
   - [x] First-run installation HTTP API
-  - [ ] Installation user interface
+  - [x] Installation user interface
+  - [x] Instance status API and frontend route guard
   - [x] Customer registration service
   - [x] Customer registration HTTP API
-  - [ ] Customer registration user interface
+  - [x] Customer registration user interface
   - [ ] User authentication
   - [ ] Session management
   - [ ] Password recovery
@@ -160,7 +165,7 @@ OpenDesk is not yet available as a supported production release.
 
 A first-run installation API is available within the development environment and supports the creation of the initial Super Administrator account using a temporary setup token.
 
-The complete user-facing installation experience remains under development.
+The initial installation can now be completed through the browser. Sign-in, email verification and authenticated administration are not implemented yet.
 
 Production installation and deployment instructions will be provided when the project reaches an appropriate release milestone.
 
@@ -283,7 +288,7 @@ See the [Getting Started guide](docs/development/getting-started.md) for detaile
 
 The backend exposes `POST /api/v1/auth/register`. Registration is disabled by default after installation and must be enabled before customers can register. New accounts receive the Customer role, are initially unverified and do not receive a login session.
 
-For local registration configuration, example requests and response codes, see the [Getting Started guide](docs/development/getting-started.md#customer-registration). The registration interface, email verification and login remain under development.
+For local registration configuration, example requests and response codes, see the [Getting Started guide](docs/development/getting-started.md#customer-registration). The registration interface is available at `/register` when registration is enabled. Email verification and login remain under development.
 
 ### Starting the Frontend
 
@@ -299,6 +304,10 @@ The frontend development server is available at:
 ```text
 http://localhost:5173
 ```
+
+Set `APP_ORIGIN=http://localhost:5173` in `backend/.env` when using this frontend. Restart the backend after changing the origin.
+
+The root route checks `GET /api/v1/instance/status` and redirects to `/setup` for an uninstalled instance or `/login` for an installed instance. Generate a setup token before submitting the installation form. Registration is accessible at `/register` when enabled; successful registration does not sign the customer in.
 
 > [!NOTE]
 > The local development environment is intended for contributors.

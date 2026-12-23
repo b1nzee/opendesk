@@ -1,4 +1,4 @@
-package main
+package routes
 
 import (
 	"context"
@@ -10,9 +10,8 @@ import (
 
 	"github.com/b1nzee/opendesk/backend/internal/auth"
 	"github.com/b1nzee/opendesk/backend/internal/httpapi"
+	"github.com/b1nzee/opendesk/backend/internal/testutil"
 )
-
-const registrationRouteOrigin = "http://localhost:8080"
 
 const registrationRouteBody = `{
 	"username": "testcustomer",
@@ -39,12 +38,14 @@ func (f *fakeRegistrar) Register(
 
 func TestRegistrationRouteSuccess(t *testing.T) {
 	registrar := &fakeRegistrar{}
-	router := newRouter(nil, registrar, registrationRouteOrigin)
+	router := testRouter(
+		Registration(registrar, testutil.AppOrigin),
+	)
 
 	recorder := sendRegistrationRouteRequest(
 		router,
 		http.MethodPost,
-		registrationRouteOrigin,
+		testutil.AppOrigin,
 	)
 
 	if recorder.Code != http.StatusCreated {
@@ -111,7 +112,9 @@ func TestRegistrationRouteInvalidOrigin(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			registrar := &fakeRegistrar{}
-			router := newRouter(nil, registrar, registrationRouteOrigin)
+			router := testRouter(
+				Registration(registrar, testutil.AppOrigin),
+			)
 
 			recorder := sendRegistrationRouteRequest(
 				router,
@@ -138,12 +141,12 @@ func TestRegistrationRouteInvalidOrigin(t *testing.T) {
 
 func TestRegistrationRouteMissingAllowedOrigin(t *testing.T) {
 	registrar := &fakeRegistrar{}
-	router := newRouter(nil, registrar, "")
+	router := testRouter(Registration(registrar, ""))
 
 	recorder := sendRegistrationRouteRequest(
 		router,
 		http.MethodPost,
-		registrationRouteOrigin,
+		testutil.AppOrigin,
 	)
 
 	assertRegistrationRouteError(
@@ -160,7 +163,9 @@ func TestRegistrationRouteMissingAllowedOrigin(t *testing.T) {
 
 func TestRegistrationRouteRateLimited(t *testing.T) {
 	registrar := &fakeRegistrar{}
-	router := newRouter(nil, registrar, registrationRouteOrigin)
+	router := testRouter(
+		Registration(registrar, testutil.AppOrigin),
+	)
 
 	expectedStatuses := []int{
 		http.StatusCreated,
@@ -176,7 +181,7 @@ func TestRegistrationRouteRateLimited(t *testing.T) {
 		recorder := sendRegistrationRouteRequest(
 			router,
 			http.MethodPost,
-			registrationRouteOrigin,
+			testutil.AppOrigin,
 		)
 
 		if recorder.Code != expectedStatus {
@@ -204,7 +209,9 @@ func TestRegistrationRouteRateLimited(t *testing.T) {
 
 func TestRegistrationRouteInvalidOriginDoesNotConsumeRateLimit(t *testing.T) {
 	registrar := &fakeRegistrar{}
-	router := newRouter(nil, registrar, registrationRouteOrigin)
+	router := testRouter(
+		Registration(registrar, testutil.AppOrigin),
+	)
 
 	for range 10 {
 		recorder := sendRegistrationRouteRequest(
@@ -229,7 +236,7 @@ func TestRegistrationRouteInvalidOriginDoesNotConsumeRateLimit(t *testing.T) {
 		recorder := sendRegistrationRouteRequest(
 			router,
 			http.MethodPost,
-			registrationRouteOrigin,
+			testutil.AppOrigin,
 		)
 
 		if recorder.Code != http.StatusCreated {
@@ -240,7 +247,7 @@ func TestRegistrationRouteInvalidOriginDoesNotConsumeRateLimit(t *testing.T) {
 	recorder := sendRegistrationRouteRequest(
 		router,
 		http.MethodPost,
-		registrationRouteOrigin,
+		testutil.AppOrigin,
 	)
 
 	assertRegistrationRouteError(
@@ -268,12 +275,14 @@ func TestRegistrationRouteWrongMethod(t *testing.T) {
 	for _, method := range methods {
 		t.Run(method, func(t *testing.T) {
 			registrar := &fakeRegistrar{}
-			router := newRouter(nil, registrar, registrationRouteOrigin)
+			router := testRouter(
+				Registration(registrar, testutil.AppOrigin),
+			)
 
 			recorder := sendRegistrationRouteRequest(
 				router,
 				method,
-				registrationRouteOrigin,
+				testutil.AppOrigin,
 			)
 
 			if recorder.Code != http.StatusMethodNotAllowed {
@@ -291,12 +300,14 @@ func TestRegistrationRouteWrongMethod(t *testing.T) {
 }
 
 func TestRegistrationRouteUnavailable(t *testing.T) {
-	router := newRouter(nil, nil, registrationRouteOrigin)
+	router := testRouter(
+		Registration(nil, testutil.AppOrigin),
+	)
 
 	recorder := sendRegistrationRouteRequest(
 		router,
 		http.MethodPost,
-		registrationRouteOrigin,
+		testutil.AppOrigin,
 	)
 
 	if recorder.Code != http.StatusNotFound {
@@ -308,17 +319,16 @@ func TestRegistrationRouteIndependentRateLimiter(t *testing.T) {
 	installer := &fakeInstaller{}
 	registrar := &fakeRegistrar{}
 
-	router := newRouter(
-		installer,
-		registrar,
-		registrationRouteOrigin,
+	router := testRouter(
+		Setup(installer, testutil.AppOrigin),
+		Registration(registrar, testutil.AppOrigin),
 	)
 
 	for range 5 {
 		recorder := sendRegistrationRouteRequest(
 			router,
 			http.MethodPost,
-			registrationRouteOrigin,
+			testutil.AppOrigin,
 		)
 
 		if recorder.Code != http.StatusCreated {
@@ -329,7 +339,7 @@ func TestRegistrationRouteIndependentRateLimiter(t *testing.T) {
 	recorder := sendRegistrationRouteRequest(
 		router,
 		http.MethodPost,
-		registrationRouteOrigin,
+		testutil.AppOrigin,
 	)
 
 	assertRegistrationRouteError(
@@ -355,7 +365,7 @@ func TestRegistrationRouteIndependentRateLimiter(t *testing.T) {
 		)
 
 		request.Header.Set("Content-Type", "application/json")
-		request.Header.Set("Origin", registrationRouteOrigin)
+		request.Header.Set("Origin", testutil.AppOrigin)
 
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
@@ -379,13 +389,16 @@ func TestRegistrationRouteIndependentRateLimiter(t *testing.T) {
 
 func TestRegistrationRouteRateLimitDoesNotAffectHealth(t *testing.T) {
 	registrar := &fakeRegistrar{}
-	router := newRouter(nil, registrar, registrationRouteOrigin)
+	router := testRouter(
+		Health(),
+		Registration(registrar, testutil.AppOrigin),
+	)
 
 	for range 5 {
 		recorder := sendRegistrationRouteRequest(
 			router,
 			http.MethodPost,
-			registrationRouteOrigin,
+			testutil.AppOrigin,
 		)
 
 		if recorder.Code != http.StatusCreated {
@@ -396,7 +409,7 @@ func TestRegistrationRouteRateLimitDoesNotAffectHealth(t *testing.T) {
 	recorder := sendRegistrationRouteRequest(
 		router,
 		http.MethodPost,
-		registrationRouteOrigin,
+		testutil.AppOrigin,
 	)
 
 	assertRegistrationRouteError(

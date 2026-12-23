@@ -1,4 +1,4 @@
-package main
+package routes
 
 import (
 	"context"
@@ -29,7 +29,7 @@ func (f *fakeInstaller) Install(
 }
 
 func TestSetupRouteDisabled(t *testing.T) {
-	router := newRouter(nil, nil, "")
+	router := testRouter(Setup(nil, ""))
 
 	body := `{
     "setup_token": "example-setup-token",
@@ -87,7 +87,9 @@ func TestSetupRouteWrongMethod(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			installer := &fakeInstaller{}
-			router := newRouter(installer, nil, "http://localhost:8080")
+			router := testRouter(
+				Setup(installer, "http://localhost:8080"),
+			)
 
 			body := `{
 		    "setup_token": "example-setup-token",
@@ -119,7 +121,9 @@ func TestSetupRouteWrongMethod(t *testing.T) {
 
 func TestSetupRouteRateLimited(t *testing.T) {
 	installer := &fakeInstaller{}
-	router := newRouter(installer, nil, "http://localhost:8080")
+	router := testRouter(
+		Setup(installer, "http://localhost:8080"),
+	)
 
 	expectedStatuses := []int{
 		http.StatusCreated,
@@ -211,7 +215,9 @@ func TestSetupRouteInvalidOrigin(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			installer := &fakeInstaller{}
-			router := newRouter(installer, nil, "http://localhost:8080")
+			router := testRouter(
+				Setup(installer, "http://localhost:8080"),
+			)
 
 			body := `{
 		    "setup_token": "example-setup-token",
@@ -275,7 +281,9 @@ func TestSetupRouteInvalidOrigin(t *testing.T) {
 
 func TestSetupRouteSuccess(t *testing.T) {
 	installer := &fakeInstaller{}
-	router := newRouter(installer, nil, "http://localhost:8080")
+	router := testRouter(
+		Setup(installer, "http://localhost:8080"),
+	)
 
 	body := `{
     "setup_token": "example-setup-token",
@@ -360,61 +368,5 @@ func TestSetupRouteSuccess(t *testing.T) {
 
 	if !data.Installed {
 		t.Fatal("Expected installation to be successful")
-	}
-}
-
-func TestHealthEndpoints(t *testing.T) {
-	testCases := []struct {
-		endpoint       string
-		statusCode     int
-		contentType    string
-		expectedStatus string
-	}{
-		{
-			endpoint:       "/health",
-			statusCode:     http.StatusOK,
-			contentType:    "application/json",
-			expectedStatus: "ok",
-		},
-		{
-			endpoint:       "/api/v1/health",
-			statusCode:     http.StatusOK,
-			contentType:    "application/json",
-			expectedStatus: "ok",
-		},
-	}
-
-	router := newRouter(nil, nil, "")
-
-	for _, tc := range testCases {
-		t.Run(tc.endpoint, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, tc.endpoint, nil)
-			recorder := httptest.NewRecorder()
-			router.ServeHTTP(recorder, request)
-
-			response := recorder.Result()
-			defer response.Body.Close()
-
-			var body HealthResponse
-
-			err := json.NewDecoder(response.Body).Decode(&body)
-
-			if err != nil {
-				t.Fatalf("Failed to decode response JSON: %v", err)
-			}
-
-			if response.StatusCode != tc.statusCode {
-				t.Errorf("http status code is %v; expected %v", response.StatusCode, tc.statusCode)
-			}
-
-			contentType := response.Header.Get("content-type")
-			if contentType != tc.contentType {
-				t.Errorf("Content-Type = %q; expected %q", contentType, tc.contentType)
-			}
-
-			if body.Status != tc.expectedStatus {
-				t.Errorf("Health status = %q; expected %q", body.Status, tc.expectedStatus)
-			}
-		})
 	}
 }

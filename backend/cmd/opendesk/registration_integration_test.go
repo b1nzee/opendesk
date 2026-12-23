@@ -14,6 +14,7 @@ import (
 	db "github.com/b1nzee/opendesk/backend/db/generated"
 	"github.com/b1nzee/opendesk/backend/internal/auth"
 	"github.com/b1nzee/opendesk/backend/internal/database"
+	"github.com/b1nzee/opendesk/backend/internal/routes"
 	"github.com/b1nzee/opendesk/backend/internal/setup"
 	"github.com/b1nzee/opendesk/backend/internal/testutil"
 	"github.com/jackc/pgx/v5"
@@ -45,7 +46,7 @@ func TestRegistrationHTTPIntegrationInstallationIncomplete(t *testing.T) {
 		marshalRegistrationHTTPPayload(t, validRegistrationHTTPPayload()),
 	)
 
-	assertRegistrationRouteError(
+	testutil.AssertErrorResponse(
 		t,
 		recorder,
 		http.StatusConflict,
@@ -65,7 +66,7 @@ func TestRegistrationHTTPIntegrationRegistrationDisabled(t *testing.T) {
 		marshalRegistrationHTTPPayload(t, validRegistrationHTTPPayload()),
 	)
 
-	assertRegistrationRouteError(
+	testutil.AssertErrorResponse(
 		t,
 		recorder,
 		http.StatusForbidden,
@@ -126,7 +127,7 @@ func TestRegistrationHTTPIntegrationInvalidRequest(t *testing.T) {
 				marshalRegistrationHTTPPayload(t, payload),
 			)
 
-			assertRegistrationRouteError(
+			testutil.AssertErrorResponse(
 				t,
 				recorder,
 				http.StatusUnprocessableEntity,
@@ -198,7 +199,7 @@ func TestRegistrationHTTPIntegrationDuplicateAccount(t *testing.T) {
 				marshalRegistrationHTTPPayload(t, secondPayload),
 			)
 
-			assertRegistrationRouteError(
+			testutil.AssertErrorResponse(
 				t,
 				recorder,
 				http.StatusConflict,
@@ -265,7 +266,7 @@ func TestRegistrationHTTPIntegrationRejectsPrivilegedFields(t *testing.T) {
 				marshalRegistrationHTTPPayload(t, body),
 			)
 
-			assertRegistrationRouteError(
+			testutil.AssertErrorResponse(
 				t,
 				recorder,
 				http.StatusBadRequest,
@@ -287,7 +288,7 @@ func TestRegistrationHTTPIntegrationRegistrationSettingChanges(t *testing.T) {
 
 	recorder := sendRegistrationHTTPRequest(fixture, body)
 
-	assertRegistrationRouteError(
+	testutil.AssertErrorResponse(
 		t,
 		recorder,
 		http.StatusForbidden,
@@ -328,7 +329,7 @@ func TestRegistrationHTTPIntegrationRegistrationSettingChanges(t *testing.T) {
 		marshalRegistrationHTTPPayload(t, secondPayload),
 	)
 
-	assertRegistrationRouteError(
+	testutil.AssertErrorResponse(
 		t,
 		recorder,
 		http.StatusForbidden,
@@ -422,7 +423,7 @@ func TestRegistrationHTTPIntegrationConcurrency(t *testing.T) {
 				case http.StatusConflict:
 					conflictCount++
 
-					assertRegistrationRouteError(
+					testutil.AssertErrorResponse(
 						t,
 						result.recorder,
 						http.StatusConflict,
@@ -522,9 +523,7 @@ func prepareRegistrationHTTPFixture(
 	registrar := auth.NewRegistrationService(appPool)
 
 	router := newRouter(
-		nil,
-		registrar,
-		registrationRouteOrigin,
+		routes.Registration(registrar, testutil.AppOrigin),
 	)
 
 	assertStateUnchanged := func() {
@@ -674,7 +673,7 @@ func sendRegistrationHTTPRequest(
 	).WithContext(fixture.ctx)
 
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Origin", registrationRouteOrigin)
+	request.Header.Set("Origin", testutil.AppOrigin)
 
 	recorder := httptest.NewRecorder()
 	fixture.router.ServeHTTP(recorder, request)
@@ -692,7 +691,7 @@ func assertRegistrationHTTPSuccess(
 		t.Fatalf("Expected HTTP status 201, got %d", recorder.Code)
 	}
 
-	assertRegistrationRouteHeaders(t, recorder)
+	testutil.AssertResponseHeaders(t, recorder)
 
 	if len(recorder.Header().Values("Set-Cookie")) != 0 {
 		t.Fatal("Expected registration not to issue session cookies")

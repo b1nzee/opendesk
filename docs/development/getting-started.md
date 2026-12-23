@@ -440,6 +440,19 @@ Expected response:
 
 The health response indicates that the HTTP server is responding. It is not a comprehensive service readiness or database health check.
 
+### Instance Status Endpoint
+
+`GET /api/v1/instance/status` returns the current installation and effective public registration state. For a new instance:
+
+```json
+{
+  "installed": false,
+  "registration_enabled": false
+}
+```
+
+For an installed instance, `installed` is `true`; `registration_enabled` reflects whether public registration is permitted. The endpoint is read-only, uses the application database connection and requires no account or setup token. Responses use `Cache-Control: no-store`; unavailable state produces a generic `500 internal_error` JSON response rather than assuming the instance is uninstalled. Health checks remain separate.
+
 ### Startup Validation
 
 During startup, the backend:
@@ -450,7 +463,8 @@ During startup, the backend:
 4. Retrieves the installation state.
 5. Requires a valid `APP_ORIGIN`.
 6. Determines whether first-run installation is required.
-7. Initialises the registration service using the restricted application database connection.
+7. Configures the registration and instance status services using the restricted application database connection.
+8. Registers the HTTP routes through the modular route registry.
 
 If the instance is uninstalled, the backend additionally:
 
@@ -529,6 +543,18 @@ The original token is displayed when issued and must be kept private.
 
 Do not commit tokens, include them in URLs or share them through logs or screenshots.
 
+### Installing Through the Browser
+
+1. Set `APP_ORIGIN=http://localhost:5173` in `backend/.env`.
+2. Start the backend with `go run ./cmd/opendesk` and the frontend with `pnpm dev` in separate terminals.
+3. Generate a setup token using the command above in another backend terminal.
+4. Open `http://localhost:5173` (or `/setup` directly). An uninstalled instance redirects to the setup page.
+5. Enter the setup token, username, display name, email address, password and password confirmation.
+6. Select **Complete installation**. The frontend validates fields, submits the request and refreshes instance status. A successful installation leads to the installation confirmation on the sign-in page.
+7. Follow the restart procedure below. Sign-in functionality is not yet implemented.
+
+The setup token and password are masked in the form. Use development-only credentials; this operation writes to the actual development database.
+
 ### Installation API
 
 The installation API is available at:
@@ -556,7 +582,7 @@ Example request body:
 }
 ```
 
-The installation API may be tested using a local HTTP client while the installation frontend is under development.
+The installation API can also be exercised directly using a local HTTP client.
 
 Use the configured application origin and do not place real setup tokens or passwords in committed request files.
 
@@ -660,6 +686,14 @@ docker exec opendesk-postgres psql -U opendesk -d opendesk -c "UPDATE instance_s
 
 These development commands are not a substitute for the future authorised administrative settings interface. Changes to registration availability do not require a backend restart.
 
+#### Registering Through the Browser
+
+After enabling registration, open `http://localhost:5173/register`. Refresh the page if it still reflects a previous registration setting.
+
+Complete the username, display name, email address, password and confirmation fields. Selecting **Create account** submits a registration request. The success screen confirms account creation and offers a link to sign in. No setup token, role or session is supplied by the registration form.
+
+If registration is disabled, the application displays a registration-unavailable message and a link back to sign in. If installation is incomplete, the instance guard redirects to `/setup`. The backend independently enforces both conditions, even when the browser has cached older status information.
+
 #### Registration API
 
 ```http
@@ -706,7 +740,7 @@ Successful registration:
 5. Rechecks installation and registration availability in the customer insertion statement.
 6. Creates the customer using the database-enforced default Customer role.
 
-New customers have an active account state and an unset verification timestamp. Registration does not authenticate the customer, create a session or issue authentication cookies. The registration UI, email verification, login and session management are separate deliverables.
+New customers have an active account state and an unset verification timestamp. Registration does not authenticate the customer, create a session or issue authentication cookies. The registration UI is implemented; email verification, login and session management remain separate deliverables.
 
 #### Registration Error Responses
 
@@ -759,7 +793,47 @@ The frontend development configuration proxies API requests to the local Go back
 
 The backend must be running for API-dependent functionality to work.
 
-The installation API is available for development and integration testing. The complete user-facing installation experience remains under development.
+The frontend uses the shared instance status query to determine whether installation or registration is permitted. Pending requests show a loading state; failures display a retry action. The login page is currently a placeholder rather than a functioning authentication form.
+
+### Development-only Installation Reset
+
+A successful manual installation persists in PostgreSQL. Automated browser tests mock the API and do not create real users, while database integration tests use isolated databases.
+
+The installation reset protection intentionally prevents clearing a completed installation through an UPDATE. Do not disable its trigger or modify migration history to repeat a setup test.
+
+If a fresh manual installation is required, back up or preserve the old **development** database and create a new one. Stop the backend and any other connections to that database first. The following example assumes the local Docker development configuration, not a production database:
+
+```cmd
+docker exec -it opendesk-postgres psql -X -U opendesk -d postgres
+```
+
+In psql, choose an unused archive name and run:
+
+```sql
+ALTER DATABASE opendesk RENAME TO opendesk_before_setup_reset;
+CREATE DATABASE opendesk OWNER opendesk;
+\q
+```
+
+From `backend`, verify that the administrative Goose connection in `.env` targets the new `opendesk` development database, and apply migrations:
+
+```cmd
+goose -env .env up
+```
+
+From `deploy/development`, provision the grants again:
+
+```cmd
+provision-db.cmd development
+```
+
+Confirm that both runtime connection URLs target the new database, restore the development setup connection configuration if needed, and verify the singleton and user count:
+
+```cmd
+docker exec opendesk-postgres psql -U opendesk -d opendesk -c "SELECT id, owner_id, completed_at, registration_enabled FROM instance_state; SELECT COUNT(*) FROM users;"
+```
+
+Expect a singleton with no owner or completion timestamp, registration disabled and zero users. Restart the backend and confirm the browser redirects to `/setup`. Keep the archived database until the replacement is verified and any needed data has been recovered. Never apply this procedure to production or to a database containing data that must not be replaced.
 
 ### Local Development Addresses
 
