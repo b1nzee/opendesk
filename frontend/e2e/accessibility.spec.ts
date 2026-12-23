@@ -1,22 +1,42 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-test("homepage has no detectable accessibility violations", async ({ page }) => {
-  await page.route("**/api/v1/health", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ status: "ok" })
-    });
-  });
+test("login page has no detectable WCAG violations", async ({
+  page,
+}) => {
+  await page.route(
+    "**/api/v1/instance/status",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          installed: true,
+          registration_enabled: true,
+        },
+      });
+    },
+  );
 
   await page.goto("/");
 
+  await expect(page).toHaveURL(/\/login$/);
+
   await expect(
-    page.getByText("Backend connected: ok")
+    page.getByRole("heading", {
+      name: "Sign in",
+      exact: true,
+    }),
   ).toBeVisible();
 
-  const results = await new AxeBuilder({ page }).analyze();
+  const results = await new AxeBuilder({ page })
+    .withTags([
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22aa",
+    ])
+    .analyze();
 
   expect(results.violations).toEqual([]);
 });

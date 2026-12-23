@@ -3,7 +3,7 @@
 **Issue:** #13  
 **Status:** Accepted  
 **Date:** 2026-12-15  
-**Last amended:** 2026-12-22 — customer registration and shared HTTP infrastructure (Issue #30); retains first-run installation amendments from Issue #29.
+**Last amended:** 2026-12-23 — first-run installation and registration UI, instance status and modular HTTP routing (Issue #31); retains Issue #29 and #30 backend amendments.
 
 ## 1. Scope and baseline
 
@@ -65,7 +65,15 @@ api/openapi.yaml
 
 Each module separates HTTP transport, business service and persistence. Handlers parse requests and call services; services enforce business invariants and authorisation; repositories use sqlc/pgx parameterised queries. Services own transaction boundaries. Cross-module calls use explicit interfaces; avoid circular dependencies and direct cross-module table writes. Shared infrastructure must not become a miscellaneous business-logic module. React feature folders own routes, API hooks and feature components; shared UI follows the accepted design system. TanStack Query manages server state; clear cached private data on logout or identity change.
 
-The currently implemented backend includes `internal/auth` for password hashing, registration validation, service and HTTP handling; `internal/httpapi` for shared JSON decoding, response handling, origin checks and rate limiting; `internal/setup` for installation and setup token operations; `internal/database` for PostgreSQL connections; `internal/validation` for reusable account validation; and `internal/testutil` for database test utilities. Shared HTTP infrastructure is independent of authentication and installation business logic. The remaining packages in the proposed layout are future work.
+The currently implemented backend includes `internal/auth` for password hashing, registration validation, service and HTTP handling; `internal/httpapi` for shared JSON decoding, response handling, origin checks and rate limiting; `internal/setup` for installation and setup token operations; `internal/database` for PostgreSQL connections; `internal/validation` for reusable account validation; and `internal/testutil` for database test utilities. Shared HTTP infrastructure is independent of authentication and installation business logic. The backend also implements `internal/instance` for instance status and `internal/routes` for modular HTTP route registration. The remaining unimplemented packages in the proposed layout are future work.
+
+### Implemented route composition
+
+Each route module exposes a `RegisterFunc` (`func(chi.Router)`). `routes.All` composes the explicit registry from shared dependencies; `newRouter` in the command package installs common request logging and invokes the supplied route functions. Health, setup, registration and instance status are separate modules. Setup is omitted when no installer is configured. The main entry point supplies dependencies rather than registering individual endpoints. Add new route modules to the explicit registry at compile time; no runtime filesystem scanning or side-effect imports are required. Route unit tests register only the modules under test, while complete HTTP integration tests use the real services.
+
+### Implemented frontend structure
+
+The frontend currently separates application routing (`src/app`), pages (`src/pages`), reusable authentication UI (`src/components/auth`), server-state hooks (`src/hooks`), typed request wrappers (`src/lib/api`) and account validation (`src/lib/validation`). The shared API client uses relative `/api/v1` paths and normalises non-success responses into typed API errors. TanStack Query manages instance state; setup and registration use explicit mutations without automatic retries. Browser routes use React Router. Vite proxies API requests in development; production same-origin hosting remains the intended deployment model.
 
 ## 4. API contract
 
@@ -73,6 +81,7 @@ Same-origin JSON REST under `/api/v1`; OpenAPI is the contract. Illustrative rou
 
 | Method | Route | Purpose |
 |---|---|---|
+| GET | /instance/status | Read installation and effective registration availability |
 | POST | /setup | Initialise once with setup secret |
 | POST | /auth/register | Register customer |
 | POST | /auth/login | Authenticate or issue limited TOTP challenge |
@@ -94,6 +103,10 @@ Same-origin JSON REST under `/api/v1`; OpenAPI is the contract. Illustrative rou
 | GET, PATCH | /admin/settings/smtp | Owner-only settings |
 
 All paths above are relative to `/api/v1`. Validate JSON types, lengths and allowed fields; reject mass assignment. Use bounded pagination and stable ordering. Return 400 malformed input, 401 unauthenticated, 403 forbidden action, 404 inaccessible or missing ticket without revealing existence, 409 conflict, 422 semantic validation, 429 throttling and generic 500/503 errors. Error body includes stable code, safe message, optional field errors and request ID. Never return SQL, stack traces or secrets. GET must not mutate state. Set private responses `Cache-Control: no-store`. Use request deadlines and bounded body sizes. No permissive CORS; same-origin deployment. OpenAPI details and endpoint tests are later deliverables.
+
+### Implemented instance status contract
+
+`GET /api/v1/instance/status` returns `installed` and `registration_enabled` booleans, using the application database role and the existing installation state query. Installation is determined by the completion timestamp; registration is reported as available only when installation is complete and registration is enabled. The public endpoint is read-only and does not expose the owner identifier, setup token, token hash, expiry or credentials. Responses are JSON with `Cache-Control: no-store`; retrieval failure returns a generic internal error. It does not replace backend authorisation or the health endpoint.
 
 ## 5. Authentication and recovery
 
@@ -131,6 +144,12 @@ Registration is session-independent and does not use ambient authentication cred
 A separate process-local registration rate limiter allows a burst of five requests and replenishes one token every twelve seconds. The limit is shared across registration clients in a process. Trusted client identification, distributed or per-client limits, persisted security counters and bounded concurrent hashing remain production-hardening requirements. The insertion guard evaluates state in its PostgreSQL statement snapshot; stronger ordering against concurrent registration setting changes remains future work. Neither the rate limiter nor the SQL guard is a comprehensive production security guarantee.
 
 **Planned authentication work.** Email verification before normal access remains proposed, using single-use expiring hashed tokens. The existing case-insensitive uniqueness policy and cross-identifier ambiguity prevention must be preserved. Reset requests use generic responses regardless of account existence; reset tokens random, hashed, single-use, proposed 30-minute expiry. Rate limit by account and trusted client IP; persist security-sensitive counters across restarts. Never disclose whether a protected owner account exists through recovery responses.
+
+### Implemented account screens and route guard
+
+The root route checks instance status and directs an uninstalled instance to `/setup`, or an installed instance to `/login`. Before installation, ordinary entry routes redirect to setup. After installation, setup redirects to the sign-in page; public registration is permitted only when the status reports it enabled. A pending status query displays loading feedback, and a failed query displays a retry action instead of permitting normal navigation.
+
+Setup and registration share account form controls and mirror backend validation for user feedback. Username, email, display name and password are submitted to the appropriate API; password confirmation is a client-side check and is not sent. Only setup submits a setup token. Sensitive form values are masked where appropriate, cleared after completed submission attempts and not intentionally persisted in browser storage. Mutation reset and zero-retention settings minimise stale sensitive data; they are not guaranteed memory erasure. Installation refreshes the cached instance status. Account creation displays a confirmation without authenticating the user or issuing a session. Sign-in, email verification and session management remain future work. Browser route guards are usability controls, not security boundaries: all installation, registration and database invariants remain enforced by the backend.
 
 ## 6. Authorisation
 
@@ -189,6 +208,8 @@ Structured logs with request ID, event type, safe error category and timestamp; 
 
 Manual backup: use supported PostgreSQL logical backup tooling, encrypt output, include configuration and separate key recovery material, document versions and secure storage. Restore into isolated database, validate schema, counts, constraints, owner invariant and ability to decrypt required secrets; test sign-in and ticket access before production recovery. During production restore stop writes, preserve current backup, restore and verify, revoke restored sessions/reset tokens and reconcile privacy deletions before reopening. RPO/RTO targets and scheduled UI backups are deferred. Document upgrade, rollback (including restore for irreversible migrations), and recovery runbooks.
 
+For local manual testing, use a fresh migrated development database when repeating initial installation. Preserve or back up the previous database and reapply role grants rather than disabling the installation reset protection. Automated browser tests use mocked API responses and do not persist accounts.
+
 ## 11. Quality and verification
 
 | Requirement area | Verification plan |
@@ -200,7 +221,7 @@ Manual backup: use supported PostgreSQL logical backup tooling, encrypt output, 
 | NFR-022–025 | GitHub Actions lint, typecheck, unit/integration/E2E tests; optional 80% core unit line coverage target; documentation review |
 | NFR-028, 033, 036–037 | Clean Linux deployment, retention procedure, isolated backup restoration exercise |
 
-Go testing/httptest for services and handlers, real PostgreSQL integration tests for constraints and concurrency, Vitest/Testing Library for React, Playwright for cross-role journeys. CI blocks merge on mandatory checks. No known exploitable high/critical vulnerabilities at release. Define workload, hardware, dataset and measurement methodology before claiming performance. No benchmarks or tests have been run by this document.
+Go testing/httptest for services and handlers, real PostgreSQL integration tests for constraints and concurrency, Vitest/Testing Library for React, Playwright for cross-role journeys. CI blocks merge on mandatory checks. No known exploitable high/critical vulnerabilities at release. Define workload, hardware, dataset and measurement methodology before claiming performance. The implemented account-flow verification includes Go service, HTTP and PostgreSQL integration tests; frontend API, validation, hook and component tests; and Playwright smoke, account-flow, keyboard, 320 CSS-pixel reflow and axe-core checks. Browser tests mock the API and are not full-stack integration tests. Automated checks do not establish accessibility conformance or production readiness. No performance benchmarks have been run by this document.
 
 ## 12. Architecture decisions and alternatives
 

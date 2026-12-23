@@ -1,45 +1,67 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
-test("homepage loads successfully", async ({ page }) => {
-  await page.route("**/api/v1/health", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ status: "ok" })
-    });
-  });
+async function mockInstalledInstance(page: Page) {
+  await page.route(
+    "**/api/v1/instance/status",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          installed: true,
+          registration_enabled: true,
+        },
+      });
+    },
+  );
+}
 
-  await page.goto("/");
-
-  await expect(
-    page.getByRole("heading", { name: "Welcome to OpenDesk" })
-  ).toBeVisible();
-
-  await expect(
-    page.getByText("Backend connected: ok")
-  ).toBeVisible();
-});
-
-test("navigating to login page works", async ({ page }) => {
-  await page.route("**/api/v1/health", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ status: "ok" })
-    });
-  });
+test("homepage redirects to login on an installed instance", async ({
+  page,
+}) => {
+  await mockInstalledInstance(page);
 
   await page.goto("/");
-
-  await expect(
-    page.getByText("Backend connected: ok")
-  ).toBeVisible();
-
-  await page.getByRole("link", { name: "Go to login" }).click();
 
   await expect(page).toHaveURL(/\/login$/);
 
   await expect(
-    page.getByRole("heading", { name: "Login" })
+    page.getByRole("heading", {
+      name: "Sign in",
+      exact: true,
+    }),
+  ).toBeVisible();
+});
+
+test("navigating between login and registration works", async ({
+  page,
+}) => {
+  await mockInstalledInstance(page);
+
+  await page.goto("/login");
+
+  await page.getByRole("link", {
+    name: "Create an account",
+  }).click();
+
+  await expect(page).toHaveURL(/\/register$/);
+
+  await expect(
+    page.getByRole("heading", {
+      name: "Create an account",
+    }),
+  ).toBeVisible();
+
+  await page.getByRole("link", {
+    name: "Sign in",
+    exact: true,
+  }).click();
+
+  await expect(page).toHaveURL(/\/login$/);
+
+  await expect(
+    page.getByRole("heading", {
+      name: "Sign in",
+      exact: true,
+    }),
   ).toBeVisible();
 });

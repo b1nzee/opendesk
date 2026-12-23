@@ -256,6 +256,9 @@ The PostgreSQL integration job covers:
 - Installation service behaviour.
 - Complete HTTP installation request flows.
 - Database state following successful and unsuccessful requests.
+- Registration service, registration guards and duplicate-account concurrency.
+- Complete HTTP registration request flows.
+- Instance status before and after installation and changes to registration availability.
 
 ### Temporary Test Databases
 
@@ -299,7 +302,9 @@ Browser tests are executed using:
 pnpm test:e2e
 ```
 
-Existing browser tests may mock backend API responses to isolate frontend behaviour.
+The current Playwright suite mocks the versioned API, including instance status, installation and registration. Browser and accessibility jobs do not need a running Go server or PostgreSQL. Vite starts automatically through Playwright's web server configuration.
+
+Coverage includes account-flow success and failure states, root redirects, registration availability, connection recovery, keyboard navigation and responsive reflow at 320 CSS pixels. Real database-backed API behaviour is verified separately by the PostgreSQL integration job.
 
 Accessibility tests use axe-core to detect common accessibility violations.
 

@@ -138,7 +138,7 @@ HTTP handlers and middleware can be tested without starting an HTTP server.
 OpenDesk uses the standard library's `net/http/httptest` package for this purpose.
 
 ```go
-router := newRouter(nil, "")
+router := newRouter(routes.Health())
 
 request := httptest.NewRequest(
     http.MethodGet,
@@ -150,6 +150,8 @@ recorder := httptest.NewRecorder()
 
 router.ServeHTTP(recorder, request)
 ```
+
+Route modules live in `internal/routes` and can be registered independently in tests. The example above is for the command package; route package tests can instead use a fresh Chi router and apply `Health()(router)`. The router constructor accepts variadic route registration functions rather than a growing list of service parameters.
 
 Dependencies should be replaced with fake implementations when testing HTTP behaviour independently from business logic.
 
@@ -238,7 +240,8 @@ Integration tests are located in the relevant backend packages.
 | `cmd/opendesk/setup_integration_test.go` | Complete HTTP installation flows |
 | `internal/auth/registration_integration_test.go` | Registration service, database state enforcement and customer creation |
 | `cmd/opendesk/registration_integration_test.go` | Complete HTTP registration flows |
-| `internal/testutil` | Shared database testing utilities |
+| `internal/instance` and instance HTTP integration tests | Instance status and registration availability |
+| `internal/testutil` | Shared database and HTTP testing utilities |
 
 New tests that require an external database must use the `integration` build tag.
 
@@ -580,7 +583,7 @@ Run from the `backend` directory:
 go test ./internal/auth -v -count=1
 go test ./internal/auth -run "^TestRegistrationHandler" -v -count=1
 go test ./internal/httpapi -v -count=1
-go test ./cmd/opendesk -run "^TestRegistrationRoute" -v -count=1
+go test ./internal/routes -run "^TestRegistrationRoute" -v -count=1
 ```
 
 With the PostgreSQL integration test environment configured:
@@ -700,6 +703,21 @@ ComponentName.test.tsx
 
 Tests should be located close to the components or functionality they verify.
 
+### Account Flow Coverage
+
+- API client: headers, JSON success and error decoding, safe fallback errors and request options.
+- Endpoint wrappers: correct paths, methods, request payloads and cancellation where supported.
+- Account validation: username, email, display name, password and confirmation boundaries.
+- Query and mutation hooks: instance status caching, retries, cancellation, submission and cache invalidation.
+- Instance guard: loading, connection failure and retry, redirects for incomplete and completed installations, and registration availability.
+- Setup and registration forms/pages: validation, success, errors, sensitive fields and pending submissions.
+
+Run a focused test file, for example:
+
+```bash
+pnpm exec vitest run src/hooks/hooks.test.tsx
+```
+
 ### Testing Guidelines
 
 Frontend tests should:
@@ -752,13 +770,25 @@ Playwright starts the configured frontend development server automatically.
 
 Ensure that the configured development port is available before running tests.
 
-Existing browser tests can mock backend API responses using Playwright's request interception.
+The current account flow, smoke and accessibility browser tests mock API responses using Playwright request interception. The Go backend and PostgreSQL are not required. Intercept `/api/v1/` requests specifically (for example `**/api/v1/**`), not every URL containing `/api/`, which could intercept Vite source modules.
 
-Tests that mock API responses verify frontend behaviour independently from backend availability. They do not verify the complete deployed application stack.
+Stop any manually started frontend server before running Playwright; the runner starts Vite on `127.0.0.1:5173`.
+
+Run only the account flow suite when troubleshooting:
+
+```bash
+pnpm exec playwright test e2e/account-flows.spec.ts --workers=4
+```
+
+The suite covers initial installation, invalid fields and setup tokens, customer registration, password confirmation, account conflicts, disabled registration, keyboard navigation, backend connection recovery, and reflow at a 320 CSS-pixel viewport. Separate smoke tests verify root routing and sign-in navigation.
+
+Mocked tests verify frontend behaviour independently from backend availability. They do not verify the complete deployed application stack. Real HTTP and PostgreSQL integration tests verify the server-side behaviour separately; manual development smoke tests can verify the combined stack.
 
 ### Accessibility Testing
 
 OpenDesk uses axe-core within Playwright tests to detect common accessibility violations.
+
+The browser suite scans setup and registration forms, validation errors, success states, disabled registration and connection failure using axe WCAG A/AA tags through WCAG 2.2. These checks complement keyboard navigation and responsive layout tests; a zero-violation result does not establish WCAG conformance.
 
 Accessibility tests should verify representative pages and application states.
 

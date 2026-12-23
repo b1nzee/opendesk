@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -10,64 +9,11 @@ import (
 	"time"
 
 	db "github.com/b1nzee/opendesk/backend/db/generated"
-	"github.com/b1nzee/opendesk/backend/internal/auth"
 	"github.com/b1nzee/opendesk/backend/internal/config"
 	"github.com/b1nzee/opendesk/backend/internal/database"
-	"github.com/b1nzee/opendesk/backend/internal/httpapi"
+	"github.com/b1nzee/opendesk/backend/internal/routes"
 	"github.com/b1nzee/opendesk/backend/internal/setup"
-	"github.com/go-chi/chi/v5"
-	"golang.org/x/time/rate"
 )
-
-type HealthResponse struct {
-	Status string `json:"status"`
-}
-
-func newRouter(
-	installer setup.Installer,
-	registrar auth.Registrar,
-	appOrigin string,
-) http.Handler {
-	router := chi.NewRouter()
-	router.Use(requestLogger)
-
-	healthHandler := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-
-		response := HealthResponse{
-			Status: "ok",
-		}
-
-		if err := json.NewEncoder(w).Encode(response); err != nil {
-			log.Printf("Failed to encode health response: %v", err)
-		}
-	}
-
-	router.Get("/health", healthHandler)
-	router.Get("/api/v1/health", healthHandler)
-
-	if installer != nil {
-		limiter := rate.NewLimiter(rate.Every(12*time.Second), 5)
-		handler := setup.NewHandler(installer)
-
-		router.With(
-			httpapi.RequireOrigin(appOrigin),
-			httpapi.RateLimit(limiter),
-		).Post("/api/v1/setup", handler.Install)
-	}
-
-	if registrar != nil {
-		limiter := rate.NewLimiter(rate.Every(12*time.Second), 5)
-		handler := auth.NewRegistrationHandler(registrar)
-
-		router.With(
-			httpapi.RequireOrigin(appOrigin),
-			httpapi.RateLimit(limiter),
-		).Post("/api/v1/auth/register", handler.Register)
-	}
-
-	return router
-}
 
 func main() {
 	cfg, configErr := config.Load()
@@ -160,8 +106,11 @@ func main() {
 			installer = setup.NewService(setupPool)
 		}
 
-		registrar := auth.NewRegistrationService(connPool)
-		router := newRouter(installer, registrar, cfg.AppOrigin)
+		router := newRouter(routes.All(routes.Dependencies{
+			Pool:      connPool,
+			Installer: installer,
+			AppOrigin: cfg.AppOrigin,
+		})...)
 
 		server := &http.Server{
 			Addr:              ":8080",

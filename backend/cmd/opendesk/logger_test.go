@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/b1nzee/opendesk/backend/internal/routes"
 )
 
 func TestRequestLoggerDoesNotExposeSensitiveInformation(t *testing.T) {
@@ -20,7 +22,9 @@ func TestRequestLoggerDoesNotExposeSensitiveInformation(t *testing.T) {
 	})
 
 	installer := &fakeInstaller{}
-	router := newRouter(installer, nil, "http://localhost:8080")
+	router := newRouter(
+		routes.Setup(installer, "http://localhost:8080"),
+	)
 
 	body := `{
 		"setup_token": "sensitive-setup-token",
